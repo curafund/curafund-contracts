@@ -680,3 +680,122 @@ fn approve_claim_requires_the_patient() {
     assert_auth_failure(result);
     assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Pending);
 }
+
+#[test]
+fn reject_claim_pays_nothing_and_frees_the_yearly_slot() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+
+    s.wallet.reject_claim(&patient, &id);
+
+    assert_eq!(s.env.auths()[0].0, patient);
+    assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Rejected);
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 0);
+    assert_eq!(s.wallet.balance(&patient), 5 * USDC);
+    assert_eq!(s.token.balance(&s.clinic), 0);
+}
+
+#[test]
+fn reject_claim_emits_claim_rejected() {
+    let s = setup();
+    let patient = s.patient();
+    let id = s.request_consult(&patient);
+    s.wallet.reject_claim(&patient, &id);
+
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![ClaimRejected { claim_id: id }.to_xdr(&s.env, &s.wallet.address)]
+    );
+}
+
+#[test]
+fn a_rejected_claim_lets_the_clinic_ask_again_at_the_limit() {
+    let s = setup();
+    let patient = s.patient();
+    for _ in 0..6 {
+        s.request_consult(&patient);
+    }
+    s.wallet.reject_claim(&patient, &6);
+
+    assert_eq!(s.request_consult(&patient), 7);
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 6);
+}
+
+#[test]
+fn reject_claim_frees_the_slot_of_the_year_it_was_requested_in() {
+    let s = setup();
+    let patient = s.patient();
+    let id = s.request_consult(&patient);
+    s.env.ledger().set_timestamp(NEW_YEAR_2027);
+    s.request_consult(&patient);
+
+    s.wallet.reject_claim(&patient, &id);
+
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 0);
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2027), 1);
+}
+
+#[test]
+fn reject_claim_rejects_an_unknown_claim() {
+    let s = setup();
+    let patient = s.patient();
+    assert_eq!(
+        s.wallet.try_reject_claim(&patient, &1),
+        Err(Ok(WalletError::ClaimNotFound.into()))
+    );
+}
+
+#[test]
+fn reject_claim_rejects_another_patients_claim() {
+    let s = setup();
+    let patient = s.patient();
+    let id = s.request_consult(&patient);
+    assert_eq!(
+        s.wallet.try_reject_claim(&s.patient(), &id),
+        Err(Ok(WalletError::NotClaimPatient.into()))
+    );
+}
+
+#[test]
+fn reject_claim_rejects_a_decided_claim() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let paid = s.request_consult(&patient);
+    s.wallet.approve_claim(&patient, &paid);
+    let rejected = s.request_consult(&patient);
+    s.wallet.reject_claim(&patient, &rejected);
+
+    for id in [paid, rejected] {
+        assert_eq!(
+            s.wallet.try_reject_claim(&patient, &id),
+            Err(Ok(WalletError::NotPending.into()))
+        );
+    }
+    assert_eq!(
+        s.wallet.try_approve_claim(&patient, &rejected),
+        Err(Ok(WalletError::NotPending.into()))
+    );
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 1);
+}
+
+#[test]
+fn reject_claim_requires_the_patient() {
+    let s = setup();
+    let patient = s.patient();
+    let id = s.request_consult(&patient);
+    let result = s
+        .wallet
+        .mock_auths(&[MockAuth {
+            address: &s.clinic,
+            invoke: &MockAuthInvoke {
+                contract: &s.wallet.address,
+                fn_name: "reject_claim",
+                args: (patient.clone(), id).into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_reject_claim(&patient, &id);
+    assert_auth_failure(result);
+    assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Pending);
+}
