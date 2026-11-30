@@ -118,6 +118,16 @@ pub struct ClaimRequested {
     pub amount: i128,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClaimPaid {
+    #[topic]
+    pub claim_id: u64,
+    #[topic]
+    pub clinic: Address,
+    pub amount: i128,
+}
+
 #[contract]
 pub struct Wallet;
 
@@ -182,6 +192,22 @@ fn load_account(env: &Env, patient: &Address) -> Account {
 
 fn save_account(env: &Env, patient: &Address, account: &Account) {
     write_persistent(env, &DataKey::Account(patient.clone()), account);
+}
+
+/// Loads `claim_id` for a decision by `patient`: it must exist, belong to
+/// `patient` and still be pending.
+fn pending_claim_of(env: &Env, patient: &Address, claim_id: u64) -> Claim {
+    let claim: Claim = match read_persistent(env, &DataKey::Claim(claim_id)) {
+        Some(claim) => claim,
+        None => panic_with_error!(env, WalletError::ClaimNotFound),
+    };
+    if claim.patient != *patient {
+        panic_with_error!(env, WalletError::NotClaimPatient);
+    }
+    if claim.status != ClaimStatus::Pending {
+        panic_with_error!(env, WalletError::NotPending);
+    }
+    claim
 }
 
 fn usage_of(env: &Env, key: &DataKey) -> u32 {
@@ -323,6 +349,36 @@ impl Wallet {
         }
         .publish(&env);
         claim_id
+    }
+
+    /// The patient approves a pending claim: the amount leaves their
+    /// balance and goes to the clinic in the same transaction.
+    pub fn approve_claim(env: Env, patient: Address, claim_id: u64) {
+        patient.require_auth();
+        let mut claim = pending_claim_of(&env, &patient, claim_id);
+        if !registry(&env).is_clinic(&claim.clinic) {
+            panic_with_error!(&env, WalletError::NotClinic);
+        }
+        let mut account = load_account(&env, &patient);
+        if account.balance < claim.amount {
+            panic_with_error!(&env, WalletError::InsufficientBalance);
+        }
+        account.balance -= claim.amount;
+        save_account(&env, &patient, &account);
+        claim.status = ClaimStatus::Paid;
+        write_persistent(&env, &DataKey::Claim(claim_id), &claim);
+        asset(&env).transfer(
+            &env.current_contract_address(),
+            &claim.clinic,
+            &claim.amount,
+        );
+        bump_instance(&env);
+        ClaimPaid {
+            claim_id,
+            clinic: claim.clinic,
+            amount: claim.amount,
+        }
+        .publish(&env);
     }
 
     pub fn claim(env: Env, claim_id: u64) -> Option<Claim> {

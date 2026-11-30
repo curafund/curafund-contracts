@@ -532,3 +532,151 @@ fn request_claim_requires_the_clinic() {
     assert_auth_failure(result);
     assert_eq!(s.wallet.claim(&1), None);
 }
+
+impl Setup {
+    /// A patient enrolled on `basic` with `amount` already funded.
+    fn funded_patient(&self, amount: i128) -> Address {
+        let patient = self.patient();
+        self.wallet.fund(&self.sponsor(amount), &patient, &amount);
+        patient
+    }
+}
+
+#[test]
+fn approve_claim_pays_the_clinic_from_the_patient_balance() {
+    let s = setup();
+    let patient = s.funded_patient(12 * USDC);
+    let id = s.request_consult(&patient);
+
+    s.wallet.approve_claim(&patient, &id);
+
+    assert_eq!(s.env.auths()[0].0, patient);
+    assert_eq!(s.wallet.balance(&patient), 7 * USDC);
+    assert_eq!(s.token.balance(&s.clinic), 5 * USDC);
+    assert_eq!(s.token.balance(&s.wallet.address), 7 * USDC);
+    assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Paid);
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 1);
+}
+
+#[test]
+fn approve_claim_can_spend_the_whole_balance() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+
+    s.wallet.approve_claim(&patient, &id);
+
+    assert_eq!(s.wallet.balance(&patient), 0);
+}
+
+#[test]
+fn approve_claim_emits_claim_paid() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+    s.wallet.approve_claim(&patient, &id);
+
+    let events = s.env.events().all().filter_by_contract(&s.wallet.address);
+    assert_eq!(
+        events,
+        std::vec![ClaimPaid {
+            claim_id: id,
+            clinic: s.clinic.clone(),
+            amount: 5 * USDC
+        }
+        .to_xdr(&s.env, &s.wallet.address)]
+    );
+}
+
+#[test]
+fn approve_claim_rejects_an_unknown_claim() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    assert_eq!(
+        s.wallet.try_approve_claim(&patient, &7),
+        Err(Ok(WalletError::ClaimNotFound.into()))
+    );
+}
+
+#[test]
+fn approve_claim_rejects_another_patients_claim() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let other = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+
+    assert_eq!(
+        s.wallet.try_approve_claim(&other, &id),
+        Err(Ok(WalletError::NotClaimPatient.into()))
+    );
+    assert_eq!(s.wallet.balance(&other), 5 * USDC);
+    assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Pending);
+}
+
+#[test]
+fn approve_claim_pays_only_once() {
+    let s = setup();
+    let patient = s.funded_patient(20 * USDC);
+    let id = s.request_consult(&patient);
+    s.wallet.approve_claim(&patient, &id);
+
+    assert_eq!(
+        s.wallet.try_approve_claim(&patient, &id),
+        Err(Ok(WalletError::NotPending.into()))
+    );
+    assert_eq!(s.wallet.balance(&patient), 15 * USDC);
+    assert_eq!(s.token.balance(&s.clinic), 5 * USDC);
+}
+
+#[test]
+fn approve_claim_refuses_to_pay_a_removed_clinic() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+    s.registry.remove_clinic(&s.clinic);
+
+    assert_eq!(
+        s.wallet.try_approve_claim(&patient, &id),
+        Err(Ok(WalletError::NotClinic.into()))
+    );
+    assert_eq!(s.wallet.balance(&patient), 5 * USDC);
+}
+
+#[test]
+fn approve_claim_rejects_a_short_balance() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC - 1);
+    let id = s.request_consult(&patient);
+
+    assert_eq!(
+        s.wallet.try_approve_claim(&patient, &id),
+        Err(Ok(WalletError::InsufficientBalance.into()))
+    );
+    assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Pending);
+
+    // Topping up lets the same claim be approved.
+    s.wallet.fund(&s.sponsor(1), &patient, &1);
+    s.wallet.approve_claim(&patient, &id);
+    assert_eq!(s.token.balance(&s.clinic), 5 * USDC);
+}
+
+#[test]
+fn approve_claim_requires_the_patient() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+    let result = s
+        .wallet
+        .mock_auths(&[MockAuth {
+            address: &s.clinic,
+            invoke: &MockAuthInvoke {
+                contract: &s.wallet.address,
+                fn_name: "approve_claim",
+                args: (patient.clone(), id).into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_approve_claim(&patient, &id);
+    assert_auth_failure(result);
+    assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Pending);
+}
