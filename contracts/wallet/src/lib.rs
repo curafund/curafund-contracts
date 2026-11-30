@@ -9,8 +9,8 @@ use curafund_types::{
     PERSISTENT_THRESHOLD,
 };
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
-    Env, Symbol,
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
+    Address, Env, Symbol,
 };
 
 #[contracttype]
@@ -62,6 +62,16 @@ pub struct Enrolled {
     pub plan_id: Symbol,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Funded {
+    #[topic]
+    pub patient: Address,
+    #[topic]
+    pub sponsor: Address,
+    pub amount: i128,
+}
+
 #[contract]
 pub struct Wallet;
 
@@ -107,6 +117,27 @@ fn write_persistent<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(
         .extend_ttl(key, PERSISTENT_THRESHOLD, PERSISTENT_EXTEND_TO);
 }
 
+fn asset(env: &Env) -> token::TokenClient<'_> {
+    token::TokenClient::new(env, &read_address(env, &DataKey::Asset))
+}
+
+fn require_positive(env: &Env, amount: i128) {
+    if amount <= 0 {
+        panic_with_error!(env, WalletError::InvalidAmount);
+    }
+}
+
+fn load_account(env: &Env, patient: &Address) -> Account {
+    match read_persistent(env, &DataKey::Account(patient.clone())) {
+        Some(account) => account,
+        None => panic_with_error!(env, WalletError::NotEnrolled),
+    }
+}
+
+fn save_account(env: &Env, patient: &Address, account: &Account) {
+    write_persistent(env, &DataKey::Account(patient.clone()), account);
+}
+
 #[contractimpl]
 impl Wallet {
     /// Creates the wallet for plans priced in `asset` (the Stellar Asset
@@ -150,6 +181,27 @@ impl Wallet {
         write_persistent(&env, &key, &account);
         bump_instance(&env);
         Enrolled { patient, plan_id }.publish(&env);
+    }
+
+    /// Moves `amount` of the plan asset from `sponsor` into the wallet and
+    /// adds it to `patient`'s balance.
+    pub fn fund(env: Env, sponsor: Address, patient: Address, amount: i128) {
+        sponsor.require_auth();
+        require_positive(&env, amount);
+        let mut account = load_account(&env, &patient);
+        account.balance = match account.balance.checked_add(amount) {
+            Some(balance) => balance,
+            None => panic_with_error!(&env, WalletError::Overflow),
+        };
+        save_account(&env, &patient, &account);
+        asset(&env).transfer(&sponsor, env.current_contract_address(), &amount);
+        bump_instance(&env);
+        Funded {
+            patient,
+            sponsor,
+            amount,
+        }
+        .publish(&env);
     }
 
     pub fn account(env: Env, patient: Address) -> Option<Account> {
