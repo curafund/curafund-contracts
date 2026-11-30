@@ -401,6 +401,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2931af7e13dc045d8e9d26afccc6fa115d64e115c9c84b1166288b46f6782c2"
 
 [[package]]
+name = "curafund-registry"
+version = "0.1.0"
+dependencies = [
+ "curafund-types",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "curafund-types"
 version = "0.1.0"
 dependencies = [
