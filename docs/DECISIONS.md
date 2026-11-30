@@ -2,6 +2,15 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-11-30: Ignore RUSTSEC-2026-0620 (curve25519-dalek 4) until soroban-sdk moves past it
+
+- Status: accepted; remove when soroban-sdk no longer depends on curve25519-dalek 4
+- Context: the first CI run's `cargo audit` failed on RUSTSEC-2026-0620, an arithmetic bug in curve25519-dalek 4.1.3's AVX-512 backend, reached through soroban-sdk -> soroban-env-host -> ed25519-dalek 2.2.
+- Options: upgrade to soroban-sdk 30.0.0 (does not help: soroban-env-host 30.0.0 still requires ed25519-dalek ^2, which pins curve25519-dalek ^4); drop the audit (weakens CI); ignore this one advisory with the reason recorded.
+- Decision: ignore exactly this advisory ID in `.cargo/audit.toml`.
+- Reason: the deployed contracts do not contain the crate; on 2026-11-30 `cargo tree --target wasm32v1-none -e normal -i curve25519-dalek@4.1.3` printed nothing. It runs only in the test host and tooling.
+- Consequences: every other advisory still fails CI. Re-check at every soroban-sdk upgrade.
+
 ## 2026-11-30: Ignore RUSTSEC-2026-0387 (crypto-bigint 0.5) until soroban-sdk moves past it
 
 - Status: accepted; remove when soroban-sdk no longer depends on crypto-bigint 0.5
