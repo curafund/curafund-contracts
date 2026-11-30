@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/types",
+  "contracts/registry",
 ]
 
 [workspace.package]
