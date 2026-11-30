@@ -5,12 +5,12 @@
 #![no_std]
 
 use curafund_types::{
-    RegistryClient, INSTANCE_EXTEND_TO, INSTANCE_THRESHOLD, PERSISTENT_EXTEND_TO,
-    PERSISTENT_THRESHOLD,
+    find_service, year_of, RegistryClient, INSTANCE_EXTEND_TO, INSTANCE_THRESHOLD,
+    PERSISTENT_EXTEND_TO, PERSISTENT_THRESHOLD,
 };
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
-    Address, Env, Symbol,
+    Address, BytesN, Env, Symbol,
 };
 
 #[contracttype]
@@ -21,6 +21,8 @@ enum DataKey {
     Asset,
     NextClaimId,
     Account(Address),
+    Claim(u64),
+    Usage(Address, Symbol, u32),
 }
 
 /// An enrolled patient's plan and balance.
@@ -30,6 +32,37 @@ pub struct Account {
     pub plan_id: Symbol,
     /// Balance in the plan asset's smallest unit.
     pub balance: i128,
+}
+
+/// Where a visit claim stands.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClaimStatus {
+    /// Waiting for the patient to approve or reject it.
+    Pending,
+    /// Approved by the patient; the clinic was paid.
+    Paid,
+    /// Rejected by the patient; nothing was paid.
+    Rejected,
+}
+
+/// A clinic's request to be paid for one service on a patient's plan.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Claim {
+    pub id: u64,
+    pub patient: Address,
+    pub clinic: Address,
+    pub plan_id: Symbol,
+    pub service: Symbol,
+    /// The plan's price for `service`, never a number the clinic chose.
+    pub amount: i128,
+    /// Hash of the clinic's off-chain receipt.
+    pub receipt_hash: BytesN<32>,
+    /// UTC calendar year the claim counts against.
+    pub year: u32,
+    pub requested_at: u64,
+    pub status: ClaimStatus,
 }
 
 /// Errors of the wallet contract. Codes are fixed: append, never renumber.
@@ -69,6 +102,19 @@ pub struct Funded {
     pub patient: Address,
     #[topic]
     pub sponsor: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClaimRequested {
+    #[topic]
+    pub claim_id: u64,
+    #[topic]
+    pub patient: Address,
+    #[topic]
+    pub clinic: Address,
+    pub service: Symbol,
     pub amount: i128,
 }
 
@@ -138,6 +184,10 @@ fn save_account(env: &Env, patient: &Address, account: &Account) {
     write_persistent(env, &DataKey::Account(patient.clone()), account);
 }
 
+fn usage_of(env: &Env, key: &DataKey) -> u32 {
+    read_persistent(env, key).unwrap_or(0)
+}
+
 #[contractimpl]
 impl Wallet {
     /// Creates the wallet for plans priced in `asset` (the Stellar Asset
@@ -202,6 +252,86 @@ impl Wallet {
             amount,
         }
         .publish(&env);
+    }
+
+    /// A registered clinic asks to be paid for `service` on `patient`'s
+    /// plan, at the plan's price. The claim waits for the patient and
+    /// counts toward the service's yearly limit while it does.
+    pub fn request_claim(
+        env: Env,
+        clinic: Address,
+        patient: Address,
+        service: Symbol,
+        receipt_hash: BytesN<32>,
+    ) -> u64 {
+        clinic.require_auth();
+        let registry = registry(&env);
+        if !registry.is_clinic(&clinic) {
+            panic_with_error!(&env, WalletError::NotClinic);
+        }
+        let account = load_account(&env, &patient);
+        let line = registry
+            .get_plan(&account.plan_id)
+            .and_then(|plan| find_service(&plan, &service));
+        let line = match line {
+            Some(line) => line,
+            None => panic_with_error!(&env, WalletError::ServiceNotCovered),
+        };
+
+        let now = env.ledger().timestamp();
+        let year = year_of(now);
+        let usage_key = DataKey::Usage(patient.clone(), service.clone(), year);
+        let used = usage_of(&env, &usage_key);
+        if used >= line.max_per_year {
+            panic_with_error!(&env, WalletError::YearlyLimitReached);
+        }
+        write_persistent(&env, &usage_key, &(used + 1));
+
+        let claim_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextClaimId)
+            .expect("set by the constructor");
+        let next_id = match claim_id.checked_add(1) {
+            Some(next_id) => next_id,
+            None => panic_with_error!(&env, WalletError::Overflow),
+        };
+        env.storage()
+            .instance()
+            .set(&DataKey::NextClaimId, &next_id);
+
+        let claim = Claim {
+            id: claim_id,
+            patient: patient.clone(),
+            clinic: clinic.clone(),
+            plan_id: account.plan_id,
+            service: service.clone(),
+            amount: line.price,
+            receipt_hash,
+            year,
+            requested_at: now,
+            status: ClaimStatus::Pending,
+        };
+        write_persistent(&env, &DataKey::Claim(claim_id), &claim);
+        bump_instance(&env);
+        ClaimRequested {
+            claim_id,
+            patient,
+            clinic,
+            service,
+            amount: line.price,
+        }
+        .publish(&env);
+        claim_id
+    }
+
+    pub fn claim(env: Env, claim_id: u64) -> Option<Claim> {
+        read_persistent(&env, &DataKey::Claim(claim_id))
+    }
+
+    /// Claims for (`patient`, `service`) in `year` that are pending or paid.
+    pub fn usage(env: Env, patient: Address, service: Symbol, year: u32) -> u32 {
+        usage_of(&env, &DataKey::Usage(patient, service, year))
     }
 
     pub fn account(env: Env, patient: Address) -> Option<Account> {

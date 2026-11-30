@@ -4,15 +4,20 @@ use super::*;
 use curafund_registry::{Registry, RegistryClient as RegistryAdminClient};
 use curafund_types::Service;
 use soroban_sdk::{
-    testutils::{Address as _, Events as _, MockAuth, MockAuthInvoke},
+    testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
     vec,
     xdr::ScErrorType,
-    Env, Error, Event as _, IntoVal, Symbol,
+    BytesN, Env, Error, Event as _, IntoVal, Symbol,
 };
 
 /// 1 USDC in the asset's smallest unit (7 decimals).
 const USDC: i128 = 10_000_000;
+
+/// "Now" in every test: 2 March 2026, 09:00 UTC.
+const NOW: u64 = 1_772_442_000;
+/// 1 January 2027, 00:00 UTC.
+const NEW_YEAR_2027: u64 = 1_798_761_600;
 
 #[test]
 fn constructor_stores_admin_registry_and_asset() {
@@ -34,6 +39,8 @@ fn constructor_stores_admin_registry_and_asset() {
 /// asset, and the wallet itself. Every auth is mocked.
 struct Setup {
     env: Env,
+    registry: RegistryAdminClient<'static>,
+    clinic: Address,
     usdc: StellarAssetClient<'static>,
     token: TokenClient<'static>,
     wallet: WalletClient<'static>,
@@ -69,6 +76,9 @@ fn setup() -> Setup {
     let registry_id = env.register(Registry, (admin.clone(),));
     let registry = RegistryAdminClient::new(&env, &registry_id);
     registry.create_plan(&basic(&env), &basic_plan(&env));
+    let clinic = Address::generate(&env);
+    registry.add_clinic(&clinic, &BytesN::from_array(&env, &[1; 32]));
+    env.ledger().set_timestamp(NOW);
 
     let usdc_sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let usdc = StellarAssetClient::new(&env, &usdc_sac.address());
@@ -79,6 +89,8 @@ fn setup() -> Setup {
 
     Setup {
         env,
+        registry,
+        clinic,
         usdc,
         token,
         wallet,
@@ -316,4 +328,207 @@ fn tokens_sent_straight_to_the_wallet_credit_no_patient() {
     let patient = s.patient();
     s.usdc.mint(&s.wallet.address, &(5 * USDC));
     assert_eq!(s.wallet.balance(&patient), 0);
+}
+
+/// What a `try_` call on the wallet client returns.
+type TryResult<T> = Result<Result<T, Error>, Result<Error, soroban_sdk::InvokeError>>;
+
+fn consult(env: &Env) -> Symbol {
+    Symbol::new(env, "consult")
+}
+
+fn receipt(env: &Env, byte: u8) -> BytesN<32> {
+    BytesN::from_array(env, &[byte; 32])
+}
+
+impl Setup {
+    /// The default clinic requests a consultation for `patient`.
+    fn request_consult(&self, patient: &Address) -> u64 {
+        self.wallet.request_claim(
+            &self.clinic,
+            patient,
+            &consult(&self.env),
+            &receipt(&self.env, 9),
+        )
+    }
+
+    fn try_request(&self, clinic: &Address, patient: &Address, service: &Symbol) -> TryResult<u64> {
+        self.wallet
+            .try_request_claim(clinic, patient, service, &receipt(&self.env, 9))
+    }
+}
+
+#[test]
+fn request_claim_records_a_pending_claim_at_the_plan_price() {
+    let s = setup();
+    let patient = s.patient();
+
+    let id = s.request_consult(&patient);
+
+    assert_eq!(s.env.auths()[0].0, s.clinic);
+    assert_eq!(id, 1);
+    assert_eq!(
+        s.wallet.claim(&id),
+        Some(Claim {
+            id,
+            patient: patient.clone(),
+            clinic: s.clinic.clone(),
+            plan_id: basic(&s.env),
+            service: consult(&s.env),
+            amount: 5 * USDC,
+            receipt_hash: receipt(&s.env, 9),
+            year: 2026,
+            requested_at: NOW,
+            status: ClaimStatus::Pending,
+        })
+    );
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 1);
+    assert_eq!(s.wallet.claim(&2), None);
+}
+
+#[test]
+fn request_claim_numbers_claims_from_one() {
+    let s = setup();
+    let patient = s.patient();
+    assert_eq!(s.request_consult(&patient), 1);
+    assert_eq!(s.request_consult(&patient), 2);
+    assert_eq!(s.request_consult(&s.patient()), 3);
+}
+
+#[test]
+fn request_claim_needs_no_balance() {
+    let s = setup();
+    let patient = s.patient();
+    s.request_consult(&patient);
+    assert_eq!(s.wallet.balance(&patient), 0);
+}
+
+#[test]
+fn request_claim_emits_claim_requested() {
+    let s = setup();
+    let patient = s.patient();
+    s.request_consult(&patient);
+
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![ClaimRequested {
+            claim_id: 1,
+            patient,
+            clinic: s.clinic.clone(),
+            service: consult(&s.env),
+            amount: 5 * USDC
+        }
+        .to_xdr(&s.env, &s.wallet.address)]
+    );
+}
+
+#[test]
+fn request_claim_rejects_an_unregistered_clinic() {
+    let s = setup();
+    let patient = s.patient();
+    let impostor = Address::generate(&s.env);
+    assert_eq!(
+        s.try_request(&impostor, &patient, &consult(&s.env)),
+        Err(Ok(WalletError::NotClinic.into()))
+    );
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 0);
+}
+
+#[test]
+fn request_claim_rejects_a_removed_clinic() {
+    let s = setup();
+    let patient = s.patient();
+    s.registry.remove_clinic(&s.clinic);
+    assert_eq!(
+        s.try_request(&s.clinic, &patient, &consult(&s.env)),
+        Err(Ok(WalletError::NotClinic.into()))
+    );
+}
+
+#[test]
+fn request_claim_rejects_a_patient_who_is_not_enrolled() {
+    let s = setup();
+    let stranger = Address::generate(&s.env);
+    assert_eq!(
+        s.try_request(&s.clinic, &stranger, &consult(&s.env)),
+        Err(Ok(WalletError::NotEnrolled.into()))
+    );
+}
+
+#[test]
+fn request_claim_rejects_a_service_outside_the_plan() {
+    let s = setup();
+    let patient = s.patient();
+    assert_eq!(
+        s.try_request(&s.clinic, &patient, &Symbol::new(&s.env, "xray")),
+        Err(Ok(WalletError::ServiceNotCovered.into()))
+    );
+}
+
+#[test]
+fn request_claim_stops_at_the_yearly_limit() {
+    let s = setup();
+    let patient = s.patient();
+    for _ in 0..6 {
+        s.request_consult(&patient);
+    }
+
+    assert_eq!(
+        s.try_request(&s.clinic, &patient, &consult(&s.env)),
+        Err(Ok(WalletError::YearlyLimitReached.into()))
+    );
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 6);
+    // Other services and other patients have their own limits.
+    assert!(s
+        .try_request(&s.clinic, &patient, &Symbol::new(&s.env, "malaria_test"))
+        .is_ok());
+    s.request_consult(&s.patient());
+}
+
+#[test]
+fn the_yearly_limit_resets_on_new_year_utc() {
+    let s = setup();
+    let patient = s.patient();
+    for _ in 0..6 {
+        s.request_consult(&patient);
+    }
+    s.env.ledger().set_timestamp(NEW_YEAR_2027 - 1);
+    assert_eq!(
+        s.try_request(&s.clinic, &patient, &consult(&s.env)),
+        Err(Ok(WalletError::YearlyLimitReached.into()))
+    );
+
+    s.env.ledger().set_timestamp(NEW_YEAR_2027);
+    let id = s.request_consult(&patient);
+
+    assert_eq!(s.wallet.claim(&id).unwrap().year, 2027);
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2027), 1);
+    assert_eq!(s.wallet.usage(&patient, &consult(&s.env), &2026), 6);
+}
+
+#[test]
+fn request_claim_requires_the_clinic() {
+    let s = setup();
+    let patient = s.patient();
+    let args = (
+        s.clinic.clone(),
+        patient.clone(),
+        consult(&s.env),
+        receipt(&s.env, 9),
+    )
+        .into_val(&s.env);
+    let result = s
+        .wallet
+        .mock_auths(&[MockAuth {
+            address: &patient,
+            invoke: &MockAuthInvoke {
+                contract: &s.wallet.address,
+                fn_name: "request_claim",
+                args,
+                sub_invokes: &[],
+            },
+        }])
+        .try_request_claim(&s.clinic, &patient, &consult(&s.env), &receipt(&s.env, 9));
+    assert_auth_failure(result);
+    assert_eq!(s.wallet.claim(&1), None);
 }
