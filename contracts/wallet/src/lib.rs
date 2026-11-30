@@ -4,8 +4,14 @@
 //! See `SPEC.md`, section "`wallet` contract".
 #![no_std]
 
-use curafund_types::{INSTANCE_EXTEND_TO, INSTANCE_THRESHOLD};
-use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, Env};
+use curafund_types::{
+    RegistryClient, INSTANCE_EXTEND_TO, INSTANCE_THRESHOLD, PERSISTENT_EXTEND_TO,
+    PERSISTENT_THRESHOLD,
+};
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
+    Env, Symbol,
+};
 
 #[contracttype]
 #[derive(Clone)]
@@ -14,6 +20,16 @@ enum DataKey {
     Registry,
     Asset,
     NextClaimId,
+    Account(Address),
+}
+
+/// An enrolled patient's plan and balance.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Account {
+    pub plan_id: Symbol,
+    /// Balance in the plan asset's smallest unit.
+    pub balance: i128,
 }
 
 /// Errors of the wallet contract. Codes are fixed: append, never renumber.
@@ -38,6 +54,14 @@ pub enum WalletError {
     UpgradeDelayNotElapsed = 15,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Enrolled {
+    #[topic]
+    pub patient: Address,
+    pub plan_id: Symbol,
+}
+
 #[contract]
 pub struct Wallet;
 
@@ -52,6 +76,35 @@ fn read_address(env: &Env, key: &DataKey) -> Address {
         .instance()
         .get(key)
         .expect("set by the constructor")
+}
+
+fn registry(env: &Env) -> RegistryClient<'_> {
+    RegistryClient::new(env, &read_address(env, &DataKey::Registry))
+}
+
+/// Reads a persistent entry and extends its TTL when it exists.
+fn read_persistent<V: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(
+    env: &Env,
+    key: &DataKey,
+) -> Option<V> {
+    let value = env.storage().persistent().get(key);
+    if value.is_some() {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, PERSISTENT_THRESHOLD, PERSISTENT_EXTEND_TO);
+    }
+    value
+}
+
+fn write_persistent<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(
+    env: &Env,
+    key: &DataKey,
+    value: &V,
+) {
+    env.storage().persistent().set(key, value);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, PERSISTENT_THRESHOLD, PERSISTENT_EXTEND_TO);
 }
 
 #[contractimpl]
@@ -77,6 +130,35 @@ impl Wallet {
 
     pub fn asset(env: Env) -> Address {
         read_address(&env, &DataKey::Asset)
+    }
+
+    /// Opens an account for `patient` on registry plan `plan_id`, with a
+    /// balance of zero.
+    pub fn enroll(env: Env, patient: Address, plan_id: Symbol) {
+        patient.require_auth();
+        let key = DataKey::Account(patient.clone());
+        if env.storage().persistent().has(&key) {
+            panic_with_error!(&env, WalletError::AlreadyEnrolled);
+        }
+        if registry(&env).get_plan(&plan_id).is_none() {
+            panic_with_error!(&env, WalletError::PlanNotFound);
+        }
+        let account = Account {
+            plan_id: plan_id.clone(),
+            balance: 0,
+        };
+        write_persistent(&env, &key, &account);
+        bump_instance(&env);
+        Enrolled { patient, plan_id }.publish(&env);
+    }
+
+    pub fn account(env: Env, patient: Address) -> Option<Account> {
+        read_persistent(&env, &DataKey::Account(patient))
+    }
+
+    /// The patient's balance; 0 when not enrolled.
+    pub fn balance(env: Env, patient: Address) -> i128 {
+        Self::account(env, patient).map_or(0, |account| account.balance)
     }
 }
 

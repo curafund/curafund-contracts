@@ -419,6 +419,7 @@ dependencies = [
 name = "curafund-wallet"
 version = "0.1.0"
 dependencies = [
+ "curafund-registry",
  "curafund-types",
  "soroban-sdk",
 ]

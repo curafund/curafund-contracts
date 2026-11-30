@@ -18,3 +18,4 @@ curafund-types = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+curafund-registry = { path = "../registry" }
