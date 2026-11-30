@@ -24,7 +24,14 @@ No medical information goes on chain: a claim holds only the plan id, clinic add
 
 ## Status
 
-Milestone **M0 (bootstrap) done**: workspace, pinned toolchain, full specification in [`SPEC.md`](SPEC.md), contract constructors and admin views, wasm size budgets and CI. Claims, funding and the testnet deployment come in M1. See [`HANDOFF.md`](HANDOFF.md) for the next step.
+Milestone **M1 (contracts) done**: every function in [`SPEC.md`](SPEC.md) is built and tested, and both contracts run on testnet.
+
+- `registry`: partner clinics, plans with validated price lists, admin transfer and time-locked upgrades.
+- `wallet`: enrollment, sponsor funding, claims priced from the plan with yearly limits, patient approval that pays the clinic at once, rejection, withdrawal, pause, admin transfer and upgrades.
+- 93 tests: a success test and a test per error for every function, auth tests, an event check for every event, and a full year of care that proves balances are conserved.
+- A scripted visit on testnet, from sponsor funding to clinic payment ([`scripts/visit-testnet.sh`](scripts/visit-testnet.sh)).
+
+See [`HANDOFF.md`](HANDOFF.md) for the next step.
 
 Unaudited, testnet only. Do not use with real funds.
 
@@ -43,6 +50,25 @@ python3 scripts/check-wasm-sizes.py
 ```
 
 The wasm files land in `target/wasm32v1-none/release/`.
+
+## Testnet
+
+The current deployment is recorded in [`deployments/testnet.json`](deployments/testnet.json):
+
+| Contract | Id |
+| --- | --- |
+| `registry` | `CDU72STMK5OHMBL7F6QWZDSF2SAGBLYPKUOWKVPZIGPIKF5JBDZRV4J2` |
+| `wallet` | `CB24MO77HLJ7CSOJ22BCDFU2HTKCEEUO7JPEIP6TZGEEIYIZGXC74IZ6` |
+| test USDC asset contract | `CCTAPOYOADE43K7GLTMJK27AOCMU5PUK6VWAISI5MGH26ZWNICLJKA3R` |
+
+The plan asset on testnet is a test "USDC" issued by the deploy script's own issuer account, not Circle's testnet USDC; it has no value.
+
+To deploy your own copy and run a visit against it (both scripts need the Stellar CLI, Python 3 and internet access; keys are created in the Stellar CLI's config directory and never in this repo):
+
+```bash
+scripts/deploy-testnet.sh   # creates and funds the admin, deploys, writes deployments/testnet.json
+scripts/visit-testnet.sh    # sponsor funds a new patient, clinic claims, patient approves, clinic is paid
+```
 
 **Windows without Visual Studio build tools:** use the GNU toolchain of the same version before running the commands above:
 
