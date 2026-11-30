@@ -1,0 +1,7 @@
+# Local Windows builds only (x86_64-pc-windows-gnu, see docs/DECISIONS.md).
+# Test builds link the registry's cdylib with the Soroban test utilities,
+# which exceeds the 65,535 exports a Windows DLL can have. Nothing loads
+# that DLL, so stop the linker exporting every symbol. CI runs on Linux and
+# never reads this section.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-arg=-Wl,--exclude-all-symbols"]
