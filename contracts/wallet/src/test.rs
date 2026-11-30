@@ -2,13 +2,13 @@ extern crate std;
 
 use super::*;
 use curafund_registry::{Registry, RegistryClient as RegistryAdminClient};
-use curafund_types::Service;
+use curafund_types::{PendingUpgrade, Service, UPGRADE_DELAY_LEDGERS};
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
     vec,
     xdr::ScErrorType,
-    BytesN, Env, Error, Event as _, IntoVal, Symbol,
+    Bytes, BytesN, Env, Error, Event as _, IntoVal, Symbol,
 };
 
 /// 1 USDC in the asset's smallest unit (7 decimals).
@@ -980,4 +980,152 @@ fn pause_and_unpause_require_the_admin() {
         }
     }
     assert!(!s.wallet.is_paused());
+}
+
+/// The wallet wasm as built at M0, used as an upgrade target.
+const M0_WALLET_WASM: &[u8] = include_bytes!("../../../testdata/m0_wallet.wasm");
+
+#[test]
+fn transfer_admin_needs_both_admins_and_moves_the_role() {
+    let s = setup();
+    let admin = s.wallet.admin();
+    let new_admin = Address::generate(&s.env);
+
+    s.wallet.transfer_admin(&new_admin);
+
+    let signers: std::vec::Vec<Address> = s.env.auths().into_iter().map(|auth| auth.0).collect();
+    assert!(signers.contains(&admin) && signers.contains(&new_admin));
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![AdminTransferred {
+            new_admin: new_admin.clone()
+        }
+        .to_xdr(&s.env, &s.wallet.address)]
+    );
+    assert_eq!(s.wallet.admin(), new_admin);
+}
+
+#[test]
+fn transfer_admin_requires_the_current_admin() {
+    let s = setup();
+    let admin = s.wallet.admin();
+    let new_admin = Address::generate(&s.env);
+    let result = s
+        .wallet
+        .mock_auths(&[MockAuth {
+            address: &new_admin,
+            invoke: &MockAuthInvoke {
+                contract: &s.wallet.address,
+                fn_name: "transfer_admin",
+                args: (new_admin.clone(),).into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_transfer_admin(&new_admin);
+    assert_auth_failure(result);
+    assert_eq!(s.wallet.admin(), admin);
+}
+
+#[test]
+fn an_upgrade_runs_only_after_its_delay_and_keeps_the_state() {
+    let s = setup();
+    let admin = s.wallet.admin();
+    s.env.ledger().set_sequence_number(1_000);
+    let hash = s
+        .env
+        .deployer()
+        .upload_contract_wasm(Bytes::from_slice(&s.env, M0_WALLET_WASM));
+
+    s.wallet.propose_upgrade(&hash);
+    let executable_at_ledger = 1_000 + UPGRADE_DELAY_LEDGERS;
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![UpgradeProposed {
+            wasm_hash: hash.clone(),
+            executable_at_ledger
+        }
+        .to_xdr(&s.env, &s.wallet.address)]
+    );
+    assert_eq!(
+        s.wallet.pending_upgrade(),
+        Some(PendingUpgrade {
+            wasm_hash: hash.clone(),
+            executable_at_ledger
+        })
+    );
+
+    s.env.ledger().set_sequence_number(executable_at_ledger - 1);
+    assert_eq!(
+        s.wallet.try_execute_upgrade(),
+        Err(Ok(WalletError::UpgradeDelayNotElapsed.into()))
+    );
+
+    s.env.ledger().set_sequence_number(executable_at_ledger);
+    s.wallet.execute_upgrade();
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![UpgradeExecuted { wasm_hash: hash }.to_xdr(&s.env, &s.wallet.address)]
+    );
+    // The upgraded (M0) code still serves the stored configuration.
+    assert_eq!(s.wallet.admin(), admin);
+    assert_eq!(s.wallet.asset(), s.token.address);
+}
+
+#[test]
+fn execute_upgrade_without_a_proposal_fails() {
+    let s = setup();
+    assert_eq!(
+        s.wallet.try_execute_upgrade(),
+        Err(Ok(WalletError::UpgradeNotProposed.into()))
+    );
+}
+
+#[test]
+fn cancel_upgrade_clears_the_proposal() {
+    let s = setup();
+    let hash = BytesN::from_array(&s.env, &[7; 32]);
+    s.wallet.propose_upgrade(&hash);
+
+    s.wallet.cancel_upgrade();
+
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![UpgradeCancelled { wasm_hash: hash }.to_xdr(&s.env, &s.wallet.address)]
+    );
+    assert_eq!(s.wallet.pending_upgrade(), None);
+    assert_eq!(
+        s.wallet.try_cancel_upgrade(),
+        Err(Ok(WalletError::UpgradeNotProposed.into()))
+    );
+}
+
+#[test]
+fn upgrade_functions_require_the_admin() {
+    let s = setup();
+    let hash = BytesN::from_array(&s.env, &[7; 32]);
+    s.wallet.propose_upgrade(&hash);
+    let stranger = Address::generate(&s.env);
+    for fn_name in ["propose_upgrade", "execute_upgrade", "cancel_upgrade"] {
+        let args = if fn_name == "propose_upgrade" {
+            (hash.clone(),).into_val(&s.env)
+        } else {
+            ().into_val(&s.env)
+        };
+        let auths = [MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &s.wallet.address,
+                fn_name,
+                args,
+                sub_invokes: &[],
+            },
+        }];
+        let client = s.wallet.mock_auths(&auths);
+        match fn_name {
+            "propose_upgrade" => assert_auth_failure(client.try_propose_upgrade(&hash)),
+            "execute_upgrade" => assert_auth_failure(client.try_execute_upgrade()),
+            _ => assert_auth_failure(client.try_cancel_upgrade()),
+        }
+    }
+    assert!(s.wallet.pending_upgrade().is_some());
 }
