@@ -2,6 +2,15 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-11-30: Ignore RUSTSEC-2026-0387 (crypto-bigint 0.5) until soroban-sdk moves past it
+
+- Status: accepted; remove when soroban-sdk no longer depends on crypto-bigint 0.5
+- Context: `cargo audit` reports RUSTSEC-2026-0387, a timing variability issue in crypto-bigint 0.5.5, reached through soroban-sdk -> soroban-env-host -> elliptic-curve 0.13. The sibling cropvane-contracts hit it on its first CI run.
+- Options: patch or downgrade the SDK (not possible: elliptic-curve 0.13 pins crypto-bigint ^0.5); drop the audit (weakens CI); ignore this one advisory with the reason recorded.
+- Decision: ignore exactly this advisory ID in `.cargo/audit.toml`.
+- Reason: the deployed contracts link soroban-env-guest, not the host; on 2026-11-30 `cargo tree --target wasm32v1-none -e normal -i crypto-bigint@0.5.5` printed nothing. The crate runs only in tests and tooling.
+- Consequences: every other advisory still fails CI. Re-check at every soroban-sdk upgrade.
+
 ## 2026-11-30: Local Windows builds use the GNU toolchain
 
 - Status: accepted
