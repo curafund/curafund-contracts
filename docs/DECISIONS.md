@@ -2,6 +2,48 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-11-30: Testnet uses a test USDC issued by the deploy script
+
+- Status: accepted for testnet; mainnet uses Circle's USDC
+- Context: the wallet needs a Stellar asset to hold. Circle's testnet USDC comes from a web faucet that a script cannot call, so a scripted deployment and visit could not fund a sponsor.
+- Options: Circle's testnet USDC with manual faucet steps; a test asset named USDC issued by a script-created account.
+- Decision: `scripts/deploy-testnet.sh` creates the identity `curafund-usdc-issuer`, issues `USDC` from it and deploys its Stellar Asset Contract; `USDC_ASSET=CODE:ISSUER` switches to any other asset.
+- Reason: the whole visit flow, including minting the sponsor's money, runs unattended.
+- Consequences: testnet "USDC" has no value and is not Circle's; the README says so. The visit script mints with the issuer identity, so it only works with the default asset.
+
+## 2026-11-30: The scripted visit uses a new patient on every run
+
+- Status: accepted
+- Context: a patient may use a consultation only 6 times a year, so a fixed patient would make the visit script fail from its seventh run.
+- Decision: each run of `scripts/visit-testnet.sh` creates and funds a new patient identity; the clinic, sponsor and plan are created once and reused.
+- Reason: the script stays repeatable without weakening the limit or adding a test-only reset.
+- Consequences: one funded testnet identity per run accumulates in the Stellar CLI config; `stellar keys rm` removes old ones.
+
+## 2026-11-30: Events are checked inside each function's tests, without snapshot files
+
+- Status: accepted
+- Context: the commit standard lists event snapshots as a batch; soroban-sdk writes `test_snapshots/` JSON files, which this repo ignores in git.
+- Decision: every event is asserted field by field with `to_xdr` in the test of the function that emits it.
+- Reason: the assertion names the exact event struct, so a changed field fails a test with a readable message, and no generated files need reviewing.
+- Consequences: a new event needs its own assertion in the emitting function's test.
+
+## 2026-11-30: Wallet tests run against the real registry; Windows links them without exporting every symbol
+
+- Status: accepted
+- Context: wallet tests need clinics and plans. A mock registry could drift from the real one. Adding `curafund-registry` as a dev-dependency makes the host build link the registry's cdylib with the Soroban test utilities, and on Windows GNU that DLL passes the 65,535-export limit (`export ordinal too large`).
+- Options: a mock registry in the wallet tests; import the built registry wasm (clippy runs before the wasm build in CI); the real crate plus a linker flag on Windows.
+- Decision: the real registry crate as a dev-dependency, and `.cargo/config.toml` passes `-Wl,--exclude-all-symbols` for the `x86_64-pc-windows-gnu` target only.
+- Reason: tests exercise the actual cross-contract calls; nothing loads that DLL, so not exporting its symbols changes nothing; Linux CI never reads the section.
+- Consequences: switching the RUSTFLAGS on an existing `target/` rebuilds every host crate once.
+
+## 2026-11-30: Size budgets grow with each function, measured plus about 20%
+
+- Status: accepted
+- Context: the M0 budgets fitted the empty skeletons, and M1 adds every function; the wallet grew from 1414 to 16999 bytes, much of it decoding plans received from the registry.
+- Decision: the commit that adds a function raises the budget to its measured size plus about 20% when it no longer fits, and says so in the commit message.
+- Reason: every commit passes the size check, and the history shows which function cost how much.
+- Consequences: M1 ends at registry 9900 (8233 measured) and wallet 20400 (16999 measured). A future change that needs more room raises the budget in its own pull request with the reason.
+
 ## 2026-11-30: Ignore RUSTSEC-2026-0620 (curve25519-dalek 4) until soroban-sdk moves past it
 
 - Status: accepted; remove when soroban-sdk no longer depends on curve25519-dalek 4

@@ -2,21 +2,20 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-11-30 (M0 bootstrap)
+Last updated: 2026-11-30 (M1 contracts)
 
 ## Status
 
-Current milestone: M0 bootstrap done on branch `m0-bootstrap`; M1 not started.
-Local checks pass: `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (7 tests), `stellar contract build`, `python3 scripts/check-wasm-sizes.py`.
-CI is green on pull request #1 (checks, coverage, dependency audit, secret scan).
+Current milestone: M1 contracts done on branch `m1-contracts`; M0 merged into `main`.
+Local checks pass: `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (93 tests), `stellar contract build`, `python3 scripts/check-wasm-sizes.py` (registry 8233 / 9900, wallet 16999 / 20400 bytes).
+Deployed to testnet (ids in `deployments/testnet.json` and the README); `scripts/visit-testnet.sh` passed twice against it.
 
 ## Done in the last session
 
-- `SPEC.md` complete for `registry` and `wallet`: storage keys, functions with the milestone that builds each, auth, error codes with cause and remedy, events.
-- Workspace with `curafund-types` (TTL constants, `Service`, `Plan`, `year_of`, `find_service`, `RegistryClient`), constructors and admin views of both contracts.
-- Size budgets, CI (pinned SHAs), licence, code of conduct, README quick start, architecture.
-- Decisions recorded: SDK pins, immutable plans, pending claims count toward yearly limits, extra claim checks, pause scope, two host-only audit ignores (RUSTSEC-2026-0387, RUSTSEC-2026-0620), licence.
-- Pushed to github.com/curafund/curafund-contracts on top of the organization's initial licence commit.
+- Every function in `SPEC.md` for `registry` and `wallet`, one batch per function or closely related pair, each with a success test, a test per error, an auth test and an event check.
+- `test(wallet)`: a full year of care proving the wallet always holds exactly the sum of tracked balances.
+- `scripts/deploy-testnet.sh` (test USDC, registry, wallet, `deployments/testnet.json`) and `scripts/visit-testnet.sh` (sponsor funds, clinic claims, patient approves, clinic paid).
+- README, CHANGELOG, ARCHITECTURE (data flow), five new decisions.
 
 ## In progress
 
@@ -24,20 +23,21 @@ CI is green on pull request #1 (checks, coverage, dependency audit, secret scan)
 
 ## Next step
 
-Build M1 starting with the `registry` functions (`add_clinic`, `remove_clinic`, `create_plan` and views) with one success test and one test per error, then the wallet in the order of `SPEC.md`, then the shared admin and upgrade functions, event snapshots, `scripts/deploy-testnet.sh` and a scripted visit flow.
+Open and merge the M1 pull request, then build `curafund-clinic-web` M2 against the testnet ids above: a clinic signs in with its wallet, creates a claim for a patient and sees it paid after the patient approves (generate TypeScript bindings with `stellar contract bindings typescript` from the deployed wallet).
 
 ## Open questions
 
-- Turn on private vulnerability reporting in the repo settings once it exists (SECURITY.md relies on it).
 - `withdraw` lets a patient take sponsor money back out; the PRD says sponsors want money to go to care. Kept as specified; raise it in M4's threat model.
+- Where the patient app keeps patients' keys (needed before patient-app M3).
 
 ## Things that will bite you
 
 - On Windows, always set `RUSTUP_TOOLCHAIN=1.100.0-x86_64-pc-windows-gnu` before `cargo`, `rustup` or `stellar` in this folder; otherwise rustup downloads the MSVC toolchain, which cannot link here.
-- `cargo audit` ignores two advisories that only reach the test host; re-check both at every soroban-sdk upgrade (soroban-sdk 30.0.0 does not fix either).
-- The first build compiles the Soroban host and takes over ten minutes; `target/` grows past 1 GB.
+- `.cargo/config.toml` adds a linker flag for Windows GNU only; setting other `RUSTFLAGS` rebuilds every host crate (over ten minutes, about 2 GB in `target/`). Drive C: is nearly full.
+- The visit script mints test USDC with the `curafund-usdc-issuer` identity, so it only works with a deployment made by `deploy-testnet.sh` on this machine's Stellar CLI keys (or one that copies them).
+- `cargo audit` ignores two advisories that only reach the test host; re-check both at every soroban-sdk upgrade.
 
 ## Do not change without asking
 
-- The repo and organization names (checked as free on 2026-11-28).
+- The repo and organization names.
 - Error codes and event fields in `SPEC.md` once a version is tagged.
