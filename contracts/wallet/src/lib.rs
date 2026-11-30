@@ -128,6 +128,13 @@ pub struct ClaimPaid {
     pub amount: i128,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClaimRejected {
+    #[topic]
+    pub claim_id: u64,
+}
+
 #[contract]
 pub struct Wallet;
 
@@ -379,6 +386,21 @@ impl Wallet {
             amount: claim.amount,
         }
         .publish(&env);
+    }
+
+    /// The patient rejects a pending claim. Nothing is paid and the claim
+    /// no longer counts toward the yearly limit. Works while paused.
+    pub fn reject_claim(env: Env, patient: Address, claim_id: u64) {
+        patient.require_auth();
+        let mut claim = pending_claim_of(&env, &patient, claim_id);
+        let usage_key = DataKey::Usage(patient, claim.service.clone(), claim.year);
+        // A pending claim was counted when requested, so usage is at least 1.
+        let used = usage_of(&env, &usage_key);
+        write_persistent(&env, &usage_key, &used.saturating_sub(1));
+        claim.status = ClaimStatus::Rejected;
+        write_persistent(&env, &DataKey::Claim(claim_id), &claim);
+        bump_instance(&env);
+        ClaimRejected { claim_id }.publish(&env);
     }
 
     pub fn claim(env: Env, claim_id: u64) -> Option<Claim> {
