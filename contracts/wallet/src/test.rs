@@ -892,3 +892,92 @@ fn withdraw_requires_the_patient() {
     assert_auth_failure(result);
     assert_eq!(s.wallet.balance(&patient), USDC);
 }
+
+#[test]
+fn pause_and_unpause_flip_the_flag_and_emit_events() {
+    let s = setup();
+    let admin = s.wallet.admin();
+    assert!(!s.wallet.is_paused());
+
+    s.wallet.pause();
+    assert_eq!(s.env.auths()[0].0, admin);
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![Paused {
+            admin: admin.clone()
+        }
+        .to_xdr(&s.env, &s.wallet.address)]
+    );
+    assert!(s.wallet.is_paused());
+
+    s.wallet.unpause();
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![Unpaused { admin }.to_xdr(&s.env, &s.wallet.address)]
+    );
+    assert!(!s.wallet.is_paused());
+}
+
+#[test]
+fn a_paused_wallet_refuses_funding_claims_and_approvals() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+    let sponsor = s.sponsor(USDC);
+    s.wallet.pause();
+
+    assert_eq!(
+        s.wallet.try_fund(&sponsor, &patient, &USDC),
+        Err(Ok(WalletError::Paused.into()))
+    );
+    assert_eq!(
+        s.try_request(&s.clinic, &patient, &consult(&s.env)),
+        Err(Ok(WalletError::Paused.into()))
+    );
+    assert_eq!(
+        s.wallet.try_approve_claim(&patient, &id),
+        Err(Ok(WalletError::Paused.into()))
+    );
+
+    s.wallet.unpause();
+    s.wallet.approve_claim(&patient, &id);
+    assert_eq!(s.token.balance(&s.clinic), 5 * USDC);
+}
+
+#[test]
+fn a_paused_wallet_still_lets_patients_reject_and_withdraw() {
+    let s = setup();
+    let patient = s.funded_patient(5 * USDC);
+    let id = s.request_consult(&patient);
+    s.wallet.pause();
+
+    s.wallet.reject_claim(&patient, &id);
+    s.wallet.withdraw(&patient, &(5 * USDC));
+
+    assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Rejected);
+    assert_eq!(s.token.balance(&patient), 5 * USDC);
+}
+
+#[test]
+fn pause_and_unpause_require_the_admin() {
+    let s = setup();
+    let stranger = Address::generate(&s.env);
+    for fn_name in ["pause", "unpause"] {
+        let auths = [MockAuth {
+            address: &stranger,
+            invoke: &MockAuthInvoke {
+                contract: &s.wallet.address,
+                fn_name,
+                args: ().into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }];
+        let client = s.wallet.mock_auths(&auths);
+        if fn_name == "pause" {
+            assert_auth_failure(client.try_pause());
+        } else {
+            assert_auth_failure(client.try_unpause());
+        }
+    }
+    assert!(!s.wallet.is_paused());
+}

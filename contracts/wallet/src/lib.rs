@@ -20,6 +20,7 @@ enum DataKey {
     Registry,
     Asset,
     NextClaimId,
+    Paused,
     Account(Address),
     Claim(u64),
     Usage(Address, Symbol, u32),
@@ -143,6 +144,20 @@ pub struct Withdrawn {
     pub amount: i128,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Paused {
+    #[topic]
+    pub admin: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Unpaused {
+    #[topic]
+    pub admin: Address,
+}
+
 #[contract]
 pub struct Wallet;
 
@@ -157,6 +172,27 @@ fn read_address(env: &Env, key: &DataKey) -> Address {
         .instance()
         .get(key)
         .expect("set by the constructor")
+}
+
+fn is_paused(env: &Env) -> bool {
+    env.storage()
+        .instance()
+        .get(&DataKey::Paused)
+        .unwrap_or(false)
+}
+
+fn require_not_paused(env: &Env) {
+    if is_paused(env) {
+        panic_with_error!(env, WalletError::Paused);
+    }
+}
+
+fn set_paused(env: &Env, paused: bool) -> Address {
+    let admin = read_address(env, &DataKey::Admin);
+    admin.require_auth();
+    env.storage().instance().set(&DataKey::Paused, &paused);
+    bump_instance(env);
+    admin
 }
 
 fn registry(env: &Env) -> RegistryClient<'_> {
@@ -278,6 +314,7 @@ impl Wallet {
     /// adds it to `patient`'s balance.
     pub fn fund(env: Env, sponsor: Address, patient: Address, amount: i128) {
         sponsor.require_auth();
+        require_not_paused(&env);
         require_positive(&env, amount);
         let mut account = load_account(&env, &patient);
         account.balance = match account.balance.checked_add(amount) {
@@ -306,6 +343,7 @@ impl Wallet {
         receipt_hash: BytesN<32>,
     ) -> u64 {
         clinic.require_auth();
+        require_not_paused(&env);
         let registry = registry(&env);
         if !registry.is_clinic(&clinic) {
             panic_with_error!(&env, WalletError::NotClinic);
@@ -370,6 +408,7 @@ impl Wallet {
     /// balance and goes to the clinic in the same transaction.
     pub fn approve_claim(env: Env, patient: Address, claim_id: u64) {
         patient.require_auth();
+        require_not_paused(&env);
         let mut claim = pending_claim_of(&env, &patient, claim_id);
         if !registry(&env).is_clinic(&claim.clinic) {
             panic_with_error!(&env, WalletError::NotClinic);
@@ -425,6 +464,22 @@ impl Wallet {
         asset(&env).transfer(&env.current_contract_address(), &patient, &amount);
         bump_instance(&env);
         Withdrawn { patient, amount }.publish(&env);
+    }
+
+    /// Stops funding, new claims and approvals. Rejecting claims and
+    /// withdrawing keep working.
+    pub fn pause(env: Env) {
+        let admin = set_paused(&env, true);
+        Paused { admin }.publish(&env);
+    }
+
+    pub fn unpause(env: Env) {
+        let admin = set_paused(&env, false);
+        Unpaused { admin }.publish(&env);
+    }
+
+    pub fn is_paused(env: Env) -> bool {
+        is_paused(&env)
     }
 
     pub fn claim(env: Env, claim_id: u64) -> Option<Claim> {
