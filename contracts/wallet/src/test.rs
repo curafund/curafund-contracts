@@ -1129,3 +1129,73 @@ fn upgrade_functions_require_the_admin() {
     }
     assert!(s.wallet.pending_upgrade().is_some());
 }
+
+impl Setup {
+    /// Asserts the wallet holds exactly the sum of the tracked balances of
+    /// `patients`, so no money is created, lost or reachable twice.
+    fn assert_conserved(&self, patients: &[&Address]) {
+        let tracked: i128 = patients.iter().map(|p| self.wallet.balance(p)).sum();
+        assert_eq!(self.token.balance(&self.wallet.address), tracked);
+    }
+}
+
+#[test]
+fn balances_are_conserved_across_a_year_of_care() {
+    let s = setup();
+    let second_clinic = Address::generate(&s.env);
+    s.registry
+        .add_clinic(&second_clinic, &BytesN::from_array(&s.env, &[2; 32]));
+    let ada = s.patient();
+    let bayo = s.patient();
+    let aunt_abroad = s.sponsor(100 * USDC);
+    let employer = s.sponsor(100 * USDC);
+    let all_money = 200 * USDC;
+    let everyone = [&ada, &bayo];
+
+    s.wallet.fund(&aunt_abroad, &ada, &(30 * USDC));
+    s.wallet.fund(&employer, &ada, &(10 * USDC));
+    s.wallet.fund(&employer, &bayo, &(8 * USDC));
+    s.assert_conserved(&everyone);
+
+    // Ada: two consultations paid, one malaria test paid at the second
+    // clinic, one consultation rejected.
+    let first = s.request_consult(&ada);
+    s.wallet.approve_claim(&ada, &first);
+    let second = s.request_consult(&ada);
+    s.wallet.approve_claim(&ada, &second);
+    let malaria = Symbol::new(&s.env, "malaria_test");
+    let test = s
+        .wallet
+        .request_claim(&second_clinic, &ada, &malaria, &receipt(&s.env, 3));
+    s.wallet.approve_claim(&ada, &test);
+    let unwanted = s.request_consult(&ada);
+    s.wallet.reject_claim(&ada, &unwanted);
+    s.assert_conserved(&everyone);
+
+    // Bayo: one claim paid, one too expensive for the balance left, then a
+    // withdrawal of the rest.
+    let visit = s.request_consult(&bayo);
+    s.wallet.approve_claim(&bayo, &visit);
+    let short = s.request_consult(&bayo);
+    assert_eq!(
+        s.wallet.try_approve_claim(&bayo, &short),
+        Err(Ok(WalletError::InsufficientBalance.into()))
+    );
+    s.wallet.withdraw(&bayo, &(3 * USDC));
+    s.assert_conserved(&everyone);
+
+    assert_eq!(s.wallet.balance(&ada), 40 * USDC - 12 * USDC);
+    assert_eq!(s.wallet.balance(&bayo), 0);
+    assert_eq!(s.token.balance(&s.clinic), 15 * USDC);
+    assert_eq!(s.token.balance(&second_clinic), 2 * USDC);
+    assert_eq!(s.wallet.usage(&ada, &consult(&s.env), &2026), 2);
+    assert_eq!(s.wallet.usage(&ada, &malaria, &2026), 1);
+    assert_eq!(s.wallet.usage(&bayo, &consult(&s.env), &2026), 2);
+
+    // Every unit of USDC is still somewhere.
+    let outside: i128 = [&aunt_abroad, &employer, &s.clinic, &second_clinic, &bayo]
+        .iter()
+        .map(|holder| s.token.balance(holder))
+        .sum();
+    assert_eq!(outside + s.token.balance(&s.wallet.address), all_money);
+}
