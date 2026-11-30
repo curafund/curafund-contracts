@@ -799,3 +799,96 @@ fn reject_claim_requires_the_patient() {
     assert_auth_failure(result);
     assert_eq!(s.wallet.claim(&id).unwrap().status, ClaimStatus::Pending);
 }
+
+#[test]
+fn withdraw_returns_tokens_to_the_patient() {
+    let s = setup();
+    let patient = s.funded_patient(10 * USDC);
+
+    s.wallet.withdraw(&patient, &(4 * USDC));
+
+    assert_eq!(s.env.auths()[0].0, patient);
+    assert_eq!(s.wallet.balance(&patient), 6 * USDC);
+    assert_eq!(s.token.balance(&patient), 4 * USDC);
+    assert_eq!(s.token.balance(&s.wallet.address), 6 * USDC);
+}
+
+#[test]
+fn withdraw_can_empty_the_balance() {
+    let s = setup();
+    let patient = s.funded_patient(10 * USDC);
+    s.wallet.withdraw(&patient, &(10 * USDC));
+    assert_eq!(s.wallet.balance(&patient), 0);
+    assert_eq!(s.token.balance(&patient), 10 * USDC);
+}
+
+#[test]
+fn withdraw_emits_withdrawn() {
+    let s = setup();
+    let patient = s.funded_patient(10 * USDC);
+    s.wallet.withdraw(&patient, &USDC);
+
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.wallet.address),
+        std::vec![Withdrawn {
+            patient,
+            amount: USDC
+        }
+        .to_xdr(&s.env, &s.wallet.address)]
+    );
+}
+
+#[test]
+fn withdraw_rejects_a_zero_or_negative_amount() {
+    let s = setup();
+    let patient = s.funded_patient(USDC);
+    for amount in [0, -1] {
+        assert_eq!(
+            s.wallet.try_withdraw(&patient, &amount),
+            Err(Ok(WalletError::InvalidAmount.into()))
+        );
+    }
+}
+
+#[test]
+fn withdraw_rejects_a_patient_who_is_not_enrolled() {
+    let s = setup();
+    assert_eq!(
+        s.wallet.try_withdraw(&Address::generate(&s.env), &1),
+        Err(Ok(WalletError::NotEnrolled.into()))
+    );
+}
+
+#[test]
+fn withdraw_rejects_more_than_the_balance() {
+    let s = setup();
+    let patient = s.funded_patient(USDC);
+    // Another patient's money in the same wallet is out of reach.
+    s.funded_patient(50 * USDC);
+    assert_eq!(
+        s.wallet.try_withdraw(&patient, &(USDC + 1)),
+        Err(Ok(WalletError::InsufficientBalance.into()))
+    );
+    assert_eq!(s.wallet.balance(&patient), USDC);
+}
+
+#[test]
+fn withdraw_requires_the_patient() {
+    let s = setup();
+    let patient = s.funded_patient(USDC);
+    let thief = Address::generate(&s.env);
+    let result = s
+        .wallet
+        .mock_auths(&[MockAuth {
+            address: &thief,
+            invoke: &MockAuthInvoke {
+                contract: &s.wallet.address,
+                fn_name: "withdraw",
+                args: (patient.clone(), USDC).into_val(&s.env),
+                sub_invokes: &[],
+            },
+        }])
+        .try_withdraw(&patient, &USDC);
+    assert_auth_failure(result);
+    assert_eq!(s.wallet.balance(&patient), USDC);
+}

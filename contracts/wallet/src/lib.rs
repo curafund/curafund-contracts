@@ -135,6 +135,14 @@ pub struct ClaimRejected {
     pub claim_id: u64,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Withdrawn {
+    #[topic]
+    pub patient: Address,
+    pub amount: i128,
+}
+
 #[contract]
 pub struct Wallet;
 
@@ -401,6 +409,22 @@ impl Wallet {
         write_persistent(&env, &DataKey::Claim(claim_id), &claim);
         bump_instance(&env);
         ClaimRejected { claim_id }.publish(&env);
+    }
+
+    /// The patient takes `amount` of their balance out of the wallet.
+    /// Works while paused, so a patient can always reach their money.
+    pub fn withdraw(env: Env, patient: Address, amount: i128) {
+        patient.require_auth();
+        require_positive(&env, amount);
+        let mut account = load_account(&env, &patient);
+        if account.balance < amount {
+            panic_with_error!(&env, WalletError::InsufficientBalance);
+        }
+        account.balance -= amount;
+        save_account(&env, &patient, &account);
+        asset(&env).transfer(&env.current_contract_address(), &patient, &amount);
+        bump_instance(&env);
+        Withdrawn { patient, amount }.publish(&env);
     }
 
     pub fn claim(env: Env, claim_id: u64) -> Option<Claim> {
