@@ -6,6 +6,18 @@ All notable changes to this repo are recorded here. The format follows Keep a Ch
 
 ### Added
 
+- M1 contracts:
+  - `registry`: `add_clinic`, `remove_clinic`, `create_plan` with price-list validation, `is_clinic`, `clinic_name_hash`, `get_plan`.
+  - `wallet`: `enroll`, `fund`, `request_claim` priced from the plan within yearly limits, `approve_claim` paying the clinic at once, `reject_claim`, `withdraw`, `pause` / `unpause`, and the `account`, `balance`, `claim`, `usage` and `is_paused` views.
+  - Both: `transfer_admin` and time-locked `propose_upgrade` / `execute_upgrade` / `cancel_upgrade`.
+  - 93 tests, including a full year of care that checks balances are conserved.
+  - `scripts/deploy-testnet.sh` and the first testnet deployment in `deployments/testnet.json`.
+  - `scripts/visit-testnet.sh`, a scripted visit from sponsor funding to clinic payment, passing on testnet.
+
+### Changed
+
+- Wasm size budgets raised with each function in M1: registry 9900 bytes (8233 measured), wallet 20400 bytes (16999 measured).
+
 - M0 bootstrap: Cargo workspace with `curafund-types`, `registry` and `wallet`; Rust 1.100.0 and soroban-sdk 29.0.1 pinned.
 - Full specification of both contracts in `SPEC.md`: storage keys, functions, auth, error codes and events.
 - Constructors and admin views for `registry` and `wallet`; shared TTL constants, plan types, `year_of` and `find_service`.
