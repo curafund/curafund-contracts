@@ -5,11 +5,12 @@
 #![no_std]
 
 use curafund_types::{
-    INSTANCE_EXTEND_TO, INSTANCE_THRESHOLD, PERSISTENT_EXTEND_TO, PERSISTENT_THRESHOLD,
+    Plan, Service, INSTANCE_EXTEND_TO, INSTANCE_THRESHOLD, MAX_SERVICES_PER_PLAN,
+    PERSISTENT_EXTEND_TO, PERSISTENT_THRESHOLD,
 };
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
-    BytesN, Env,
+    BytesN, Env, Symbol, Vec,
 };
 
 #[contracttype]
@@ -17,6 +18,7 @@ use soroban_sdk::{
 enum DataKey {
     Admin,
     Clinic(Address),
+    Plan(Symbol),
 }
 
 /// Errors of the registry contract. Codes are fixed: append, never renumber.
@@ -45,6 +47,14 @@ pub struct ClinicAdded {
 pub struct ClinicRemoved {
     #[topic]
     pub clinic: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanCreated {
+    #[topic]
+    pub plan_id: Symbol,
+    pub service_count: u32,
 }
 
 #[contract]
@@ -88,6 +98,30 @@ fn write_persistent<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(
         .extend_ttl(key, PERSISTENT_THRESHOLD, PERSISTENT_EXTEND_TO);
 }
 
+/// Whether a price list follows the rules in `SPEC.md`: 1 to
+/// `MAX_SERVICES_PER_PLAN` services, unique codes, positive prices and
+/// yearly limits.
+fn is_valid_price_list(services: &Vec<Service>) -> bool {
+    let count = services.len();
+    if count == 0 || count > MAX_SERVICES_PER_PLAN {
+        return false;
+    }
+    for (index, service) in services.iter().enumerate() {
+        if service.price <= 0 || service.max_per_year == 0 {
+            return false;
+        }
+        // At most 30 services, so the quadratic duplicate check stays cheap.
+        if services
+            .iter()
+            .skip(index + 1)
+            .any(|other| other.code == service.code)
+        {
+            return false;
+        }
+    }
+    true
+}
+
 #[contractimpl]
 impl Registry {
     /// Creates the registry with `admin` as the plan admin.
@@ -123,6 +157,35 @@ impl Registry {
         env.storage().persistent().remove(&key);
         bump_instance(&env);
         ClinicRemoved { clinic }.publish(&env);
+    }
+
+    /// Creates plan `plan_id` with its price list. Plans cannot be changed
+    /// afterwards in v1.
+    pub fn create_plan(env: Env, plan_id: Symbol, services: Vec<Service>) {
+        admin(&env).require_auth();
+        let key = DataKey::Plan(plan_id.clone());
+        if env.storage().persistent().has(&key) {
+            panic_with_error!(&env, RegistryError::PlanExists);
+        }
+        if !is_valid_price_list(&services) {
+            panic_with_error!(&env, RegistryError::InvalidPlan);
+        }
+        let service_count = services.len();
+        let plan = Plan {
+            id: plan_id.clone(),
+            services,
+        };
+        write_persistent(&env, &key, &plan);
+        bump_instance(&env);
+        PlanCreated {
+            plan_id,
+            service_count,
+        }
+        .publish(&env);
+    }
+
+    pub fn get_plan(env: Env, plan_id: Symbol) -> Option<Plan> {
+        read_persistent(&env, &DataKey::Plan(plan_id))
     }
 
     pub fn is_clinic(env: Env, clinic: Address) -> bool {
