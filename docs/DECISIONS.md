@@ -2,6 +2,42 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-01: Rotating patient addresses waits until after mainnet (T11)
+
+- Status: accepted (deferred)
+- Context: A patient's address is shown in a QR code at the front desk and never changes, so anyone who links it to a person can follow their claims (`THREAT_MODEL.md`, T11).
+- Options: rotate addresses now, moving the plan account and its usage counters to a new address; defer until the mainnet design is known.
+- Decision: defer. No issue is opened now; revisit at the mainnet milestone together with key recovery and opaque service codes (T10).
+- Reason: rotation touches the wallet's account storage, yearly usage and every pending claim, and its design depends on how key recovery works on mainnet. Opaque service codes (contracts#11) already remove the most sensitive part of what an address reveals.
+- Consequences: T11 stays open in the threat model as deferred, not forgotten.
+
+## 2026-12-01: An admin-set monthly cap on `withdraw` (T8)
+
+- Status: accepted, supersedes the open question on `withdraw` kept since M1
+- Context: `withdraw` lets a patient take the whole balance out at once, so a relative can force the sponsor's money out of the plan (`THREAT_MODEL.md`, T8). The PRD says sponsors want their money to go to care; the standards say users must always be able to reach their money.
+- Options: keep `withdraw` unlimited; remove it; let each sponsor decide per deposit; an admin-set cap per patient per month.
+- Decision: the admin sets one cap, `set_withdraw_limit(amount)`, the most a patient can withdraw in a 30-day period. Without a cap set, `withdraw` is unlimited as today. The cap applies while paused too, so withdrawing up to the cap always works.
+- Reason: patients keep access to their money for emergencies, and a forced withdrawal can take only one month's cap. Per-sponsor rules need deposits to be tracked by sponsor, which the wallet does not do.
+- Consequences: [contracts#14](https://github.com/curafund/curafund-contracts/issues/14) adds the cap and a view of what is left; [patient-app#12](https://github.com/curafund/curafund-patient-app/issues/12) shows it on the withdraw screen. The testnet deploy script sets a cap once both are merged.
+
+## 2026-12-01: The patient app's web build stays a developer preview (T7)
+
+- Status: accepted
+- Context: The web build keeps the patient's secret key in the browser's `localStorage`, with no fingerprint or PIN (`THREAT_MODEL.md`, T7).
+- Options: remove the web build; keep it for developers with a visible warning.
+- Decision: keep it as a testnet developer preview. Every screen shows a warning that it is not for patients, and it is never linked from anything a patient sees.
+- Reason: contributors test screens in a browser without a phone, which is how M3 was verified; patients only ever get the phone app.
+- Consequences: [patient-app#13](https://github.com/curafund/curafund-patient-app/issues/13) adds the warning. A mainnet build must not include the web target.
+
+## 2026-12-01: Sponsors get spending reports, not hard limits, against collusion (T5)
+
+- Status: accepted
+- Context: A clinic and a patient who work together can turn sponsor money into cash, up to the plan's yearly limits (`THREAT_MODEL.md`, T5).
+- Options: on-chain limits per clinic and patient pair; a spending report sponsors can read; nothing.
+- Decision: a read-only spending report per patient, built from the wallet's public events, showing each claim's clinic, service, amount and status. No new on-chain limits for now.
+- Reason: the yearly limits already cap what a pair can take, and extra limits would also block honest repeat visits to the patient's own clinic. A report lets sponsors notice unusual patterns and stop funding.
+- Consequences: [clinic-web#12](https://github.com/curafund/curafund-clinic-web/issues/12) adds the report page. Revisit on-chain limits if testnet or pilot data shows abuse.
+
 ## 2026-12-01: The first Wave backlog comes from the threat model
 
 - Status: accepted
