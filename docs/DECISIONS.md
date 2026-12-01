@@ -29,6 +29,15 @@ Architecture and product decisions for this repo, newest first. Add an entry whe
 - Reason: contributors test screens in a browser without a phone, which is how M3 was verified; patients only ever get the phone app.
 - Consequences: [patient-app#13](https://github.com/curafund/curafund-patient-app/issues/13) adds the warning. A mainnet build must not include the web target.
 
+## 2026-12-01: Sponsors get spending reports, not hard limits, against collusion (T5)
+
+- Status: accepted
+- Context: A clinic and a patient who work together can turn sponsor money into cash, up to the plan's yearly limits (`THREAT_MODEL.md`, T5).
+- Options: on-chain limits per clinic and patient pair; a spending report sponsors can read; nothing.
+- Decision: a read-only spending report per patient, built from the wallet's public events, showing each claim's clinic, service, amount and status. No new on-chain limits for now.
+- Reason: the yearly limits already cap what a pair can take, and extra limits would also block honest repeat visits to the patient's own clinic. A report lets sponsors notice unusual patterns and stop funding.
+- Consequences: [clinic-web#12](https://github.com/curafund/curafund-clinic-web/issues/12) adds the report page. Revisit on-chain limits if testnet or pilot data shows abuse.
+
 ## 2026-12-01: The first Wave backlog comes from the threat model
 
 - Status: accepted
