@@ -11,6 +11,15 @@ Architecture and product decisions for this repo, newest first. Add an entry whe
 - Reason: rotation touches the wallet's account storage, yearly usage and every pending claim, and its design depends on how key recovery works on mainnet. Opaque service codes (contracts#11) already remove the most sensitive part of what an address reveals.
 - Consequences: T11 stays open in the threat model as deferred, not forgotten.
 
+## 2026-12-01: An admin-set monthly cap on `withdraw` (T8)
+
+- Status: accepted, supersedes the open question on `withdraw` kept since M1
+- Context: `withdraw` lets a patient take the whole balance out at once, so a relative can force the sponsor's money out of the plan (`THREAT_MODEL.md`, T8). The PRD says sponsors want their money to go to care; the standards say users must always be able to reach their money.
+- Options: keep `withdraw` unlimited; remove it; let each sponsor decide per deposit; an admin-set cap per patient per month.
+- Decision: the admin sets one cap, `set_withdraw_limit(amount)`, the most a patient can withdraw in a 30-day period. Without a cap set, `withdraw` is unlimited as today. The cap applies while paused too, so withdrawing up to the cap always works.
+- Reason: patients keep access to their money for emergencies, and a forced withdrawal can take only one month's cap. Per-sponsor rules need deposits to be tracked by sponsor, which the wallet does not do.
+- Consequences: [contracts#14](https://github.com/curafund/curafund-contracts/issues/14) adds the cap and a view of what is left; [patient-app#12](https://github.com/curafund/curafund-patient-app/issues/12) shows it on the withdraw screen. The testnet deploy script sets a cap once both are merged.
+
 ## 2026-12-01: The first Wave backlog comes from the threat model
 
 - Status: accepted
