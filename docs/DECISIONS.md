@@ -20,6 +20,15 @@ Architecture and product decisions for this repo, newest first. Add an entry whe
 - Reason: patients keep access to their money for emergencies, and a forced withdrawal can take only one month's cap. Per-sponsor rules need deposits to be tracked by sponsor, which the wallet does not do.
 - Consequences: [contracts#14](https://github.com/curafund/curafund-contracts/issues/14) adds the cap and a view of what is left; [patient-app#12](https://github.com/curafund/curafund-patient-app/issues/12) shows it on the withdraw screen. The testnet deploy script sets a cap once both are merged.
 
+## 2026-12-01: The patient app's web build stays a developer preview (T7)
+
+- Status: accepted
+- Context: The web build keeps the patient's secret key in the browser's `localStorage`, with no fingerprint or PIN (`THREAT_MODEL.md`, T7).
+- Options: remove the web build; keep it for developers with a visible warning.
+- Decision: keep it as a testnet developer preview. Every screen shows a warning that it is not for patients, and it is never linked from anything a patient sees.
+- Reason: contributors test screens in a browser without a phone, which is how M3 was verified; patients only ever get the phone app.
+- Consequences: [patient-app#13](https://github.com/curafund/curafund-patient-app/issues/13) adds the warning. A mainnet build must not include the web target.
+
 ## 2026-12-01: The first Wave backlog comes from the threat model
 
 - Status: accepted
