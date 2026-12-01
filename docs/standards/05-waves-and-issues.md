@@ -10,6 +10,16 @@ How maintainers prepare a repo for Wave and keep contributors productive. Read t
 - At least 15 open issues written with the template below, spread across complexity levels.
 - One real person is the maintainer, and is reachable during the wave week. One person, one GitHub account: Drips treats several accounts run by the same person as abuse, and that can get every project involved removed.
 
+## What makes an issue worth a contributor's time
+
+From Drips' guide for maintainers, ["Creating Meaningful Issues"](https://www.drips.network/blog/posts/creating-meaningful-issues) (2026-01-14):
+
+- **Real impact.** Each issue improves the product, the developer experience or what users get. Filler such as a button colour or a typo in an error message is not a Wave issue, even at 100 points: fold it into related work or drop it.
+- **Context.** Say why it matters and what "done" looks like, so the contributor does not have to ask.
+- **Scope.** Finishable within one Wave cycle. Split anything larger into related issues.
+- **Guidance without micromanaging.** Point to the files, the spec section, the edge cases and the constraints (security, performance, UX); leave the design of the code to the contributor.
+- **Explicit expectations.** Complexity, how it will be reviewed, and what the pull request must include.
+
 ## The issue template
 
 Every issue uses this structure. The fixed "where" and "acceptance" sections are what lets a contributor finish without back-and-forth, and lets a reviewer say yes or no quickly.
@@ -36,6 +46,10 @@ One or two sentences: what changes and why it matters to users.
 
 ### Notes
 Links, edge cases, decisions already made.
+
+### Guidelines
+- Ask to be assigned before starting; one contributor at a time.
+- The pull request description says `Closes #<this issue>`, and includes <test output | screenshots at 400 px and 1280 px>.
 ```
 
 Rules:
@@ -47,11 +61,15 @@ Rules:
 
 ## Complexity points
 
-| Points | Typical scope |
-| --- | --- |
-| 100 | A focused change in one file: a test case, a validation, a doc section, a UI fix. Under a few hours for someone new to the repo. |
-| 150 | A feature slice across two or three files with tests: a new view function, an API route, a new screen state. |
-| 200 | A complete feature with spec change, implementation, tests and docs; or a hard bug. |
+Drips Wave names three complexity levels; points decide each contributor's share of the Wave's reward pool once their pull request is merged.
+
+| Complexity | Points | Typical scope |
+| --- | --- | --- |
+| Trivial | 100 | A small, clearly bounded change in one file with obvious acceptance criteria: a test case, a validation, a doc section, a UI state. Under a few hours for someone new to the repo. |
+| Medium | 150 | A feature slice across two or three files with tests: a new view function, an API route, a new screen state. |
+| High | 200 | A complete feature with spec change, implementation, tests and docs; an integration; or a hard bug. |
+
+Label each issue `complexity: trivial`, `complexity: medium` or `complexity: high` so the level is visible in the issue list.
 
 Assign points honestly. Inflated points drain the repo's 25,000 allowance and the owner's 75,000, and reviewers notice.
 
