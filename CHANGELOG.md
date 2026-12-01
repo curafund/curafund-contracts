@@ -6,6 +6,8 @@ All notable changes to this repo are recorded here. The format follows Keep a Ch
 
 ### Added
 
+- Owner decisions on threats T5, T7, T8 and T11 in `docs/DECISIONS.md`, linked from `THREAT_MODEL.md`, with issues #14 (withdraw cap), clinic-web#12 and patient-app#12, #13.
+
 - M4 Wave-ready:
   - `THREAT_MODEL.md`: clinic fraud, patient coercion, privacy, admin and infrastructure threats, with open items T1 to T15 linked to issues.
   - 10 issues (#3 to #12) written from the threat model, the project plan's starter issues and recorded gaps, each with files, acceptance criteria and a complexity label (25 across the three repos).
