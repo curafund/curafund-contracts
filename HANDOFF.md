@@ -1,4 +1,4 @@
-﻿# Handoff
+# Handoff
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
@@ -26,8 +26,7 @@ Apply to Stellar Wave with the organization: one maintainer reachable during the
 
 ## Open questions
 
-- None blocking. The four threats that needed the owner (T5, T7, T8, T11) were decided on 2026-12-01; see `docs/DECISIONS.md`.
-- Where the patient app keeps patients' keys (needed before patient-app M3).
+- None blocking. The four threats that needed the owner (T5, T7, T8, T11) were decided on 2026-12-01, and patient keys stay on the phone (patient-app decision, M3); see `docs/DECISIONS.md`.
 
 ## Things that will bite you
 
