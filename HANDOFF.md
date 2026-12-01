@@ -2,20 +2,19 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-11-30 (M1 contracts)
+Last updated: 2026-12-01 (M4 Wave-ready)
 
 ## Status
 
-Current milestone: M1 contracts done on branch `m1-contracts`; M0 merged into `main`.
-Local checks pass: `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (93 tests), `stellar contract build`, `python3 scripts/check-wasm-sizes.py` (registry 8233 / 9900, wallet 16999 / 20400 bytes).
-Deployed to testnet (ids in `deployments/testnet.json` and the README); `scripts/visit-testnet.sh` passed twice against it.
+Current milestone: M4 Wave-ready done on branch `m4-wave-ready`; M0 and M1 merged into `main`, both apps' M2 and M3 merged in their repos.
+Open issues: 10 here (#3 to #12), 25 across CuraFund, every one with editable files, testable acceptance criteria and a `complexity:` label. `THREAT_MODEL.md` links its open items to them.
+Contracts unchanged since M1: 93 tests, testnet ids in `deployments/testnet.json`.
 
 ## Done in the last session
 
-- Every function in `SPEC.md` for `registry` and `wallet`, one batch per function or closely related pair, each with a success test, a test per error, an auth test and an event check.
-- `test(wallet)`: a full year of care proving the wallet always holds exactly the sum of tracked balances.
-- `scripts/deploy-testnet.sh` (test USDC, registry, wallet, `deployments/testnet.json`) and `scripts/visit-testnet.sh` (sponsor funds, clinic claims, patient approves, clinic paid).
-- README, CHANGELOG, ARCHITECTURE (data flow), five new decisions.
+- Issue standard and task form updated from Drips' "Creating Meaningful Issues" guide (Trivial, Medium and High complexity; what a pull request must include).
+- `THREAT_MODEL.md` (T1 to T15) and links to it from `SECURITY.md` and the README.
+- The issues above, created on GitHub with `complexity: trivial | medium | high` labels.
 
 ## In progress
 
@@ -23,7 +22,7 @@ Deployed to testnet (ids in `deployments/testnet.json` and the README); `scripts
 
 ## Next step
 
-Open and merge the M1 pull request, then build `curafund-clinic-web` M2 against the testnet ids above: a clinic signs in with its wallet, creates a claim for a patient and sees it paid after the patient approves (generate TypeScript bindings with `stellar contract bindings typescript` from the deployed wallet).
+Apply to Stellar Wave with the organization: one maintainer reachable during the wave week, issues reviewed within 24 hours, merged only with green CI and every acceptance criterion met (`docs/standards/05-waves-and-issues.md`).
 
 ## Open questions
 

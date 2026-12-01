@@ -48,8 +48,19 @@ body:
     attributes:
       label: Complexity
       options:
-        - "100: focused change in one file"
-        - "150: feature slice across two or three files"
-        - "200: complete feature or hard bug"
+        - "Trivial (100 points): small, clearly bounded change in one file"
+        - "Medium (150 points): feature slice across two or three files"
+        - "High (200 points): complete feature, integration or hard bug"
+    validations:
+      required: true
+  - type: textarea
+    id: pull-request
+    attributes:
+      label: What the pull request must include
+      description: Evidence a reviewer needs to say yes quickly.
+      value: |
+        - `Closes #<this issue>` in the description
+        - Ask to be assigned before starting; one contributor at a time
+        - Test output, and screenshots for any screen change
     validations:
       required: true

@@ -2,6 +2,13 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-01: The first Wave backlog comes from the threat model
+
+- Status: accepted
+- Context: M4 asks for 20 or more issues; Drips' guide for maintainers warns against filler issues created "just to have issues".
+- Decision: 25 issues across the three repos, each fixing an open item of `THREAT_MODEL.md`, a starter issue from `docs/PROJECT_PLAN.md`, or a limit recorded in a decision. 10 Trivial, 11 Medium, 4 High. Four threats have no issue because they need the owner's decision first: limits on clinic and patient collusion (T5), the web preview's key storage (T7), the `withdraw` policy (T8) and rotating patient addresses (T11).
+- Consequences: those four stay in `HANDOFF.md`'s open questions until decided; each decision can then become an issue.
+
 ## 2026-11-30: Testnet uses a test USDC issued by the deploy script
 
 - Status: accepted for testnet; mainnet uses Circle's USDC
