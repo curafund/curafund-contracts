@@ -83,6 +83,26 @@ Each open item ends with an id (T1, T2…) that the GitHub issue fixing it refer
 | A compromised dependency | exact versions, `npm audit` and `cargo audit` in CI, gitleaks, actions pinned to commit SHAs | no automated dependency update review |
 | Old event history disappearing | the apps say they show the last 7 days | an indexer for history older than the RPC keeps |
 
+## Where each open item is tracked
+
+| Id | Threat | Tracked in |
+| --- | --- | --- |
+| T1 | Pending claims never expire | [contracts#4](https://github.com/curafund/curafund-contracts/issues/4), and [contracts#5](https://github.com/curafund/curafund-contracts/issues/5) for listing them |
+| T2 | Receipt reuse | [contracts#3](https://github.com/curafund/curafund-contracts/issues/3) |
+| T3 | Removed clinic's waiting claims | [patient-app#3](https://github.com/curafund/curafund-patient-app/issues/3) |
+| T4 | Clinic key rotation | [contracts#7](https://github.com/curafund/curafund-contracts/issues/7) |
+| T5 | Clinic and patient colluding | needs a decision: sponsor-facing spending reports or limits |
+| T6 | Pressure at the desk | [patient-app#10](https://github.com/curafund/curafund-patient-app/issues/10) |
+| T7 | Web preview holds the key in browser storage | documented in the patient app README and `docs/SCREENS.md`; never offered to patients |
+| T8 | Withdrawing sponsor money | needs the owner's decision on `withdraw` (open question since M1) |
+| T9 | Forged sponsor links | [patient-app#8](https://github.com/curafund/curafund-patient-app/issues/8) |
+| T10 | Service codes reveal care | [contracts#11](https://github.com/curafund/curafund-contracts/issues/11) |
+| T11 | One permanent address per patient | needs a design for rotating addresses; not yet an issue |
+| T12 | Guessable clinic name hashes | [contracts#12](https://github.com/curafund/curafund-contracts/issues/12) |
+| T13 | Single admin key | [contracts#10](https://github.com/curafund/curafund-contracts/issues/10) |
+| T14 | Nobody told about a pending upgrade | [patient-app#9](https://github.com/curafund/curafund-patient-app/issues/9) |
+| T15 | Contract reads without an RPC time limit | [clinic-web#6](https://github.com/curafund/curafund-clinic-web/issues/6), [patient-app#4](https://github.com/curafund/curafund-patient-app/issues/4) |
+
 ## Not in scope yet
 
 - Mainnet: real USDC, Circle's issuer, sponsored account reserves and key recovery each need their own review before the mainnet milestone.
