@@ -2,6 +2,15 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-01: Rotating patient addresses waits until after mainnet (T11)
+
+- Status: accepted (deferred)
+- Context: A patient's address is shown in a QR code at the front desk and never changes, so anyone who links it to a person can follow their claims (`THREAT_MODEL.md`, T11).
+- Options: rotate addresses now, moving the plan account and its usage counters to a new address; defer until the mainnet design is known.
+- Decision: defer. No issue is opened now; revisit at the mainnet milestone together with key recovery and opaque service codes (T10).
+- Reason: rotation touches the wallet's account storage, yearly usage and every pending claim, and its design depends on how key recovery works on mainnet. Opaque service codes (contracts#11) already remove the most sensitive part of what an address reveals.
+- Consequences: T11 stays open in the threat model as deferred, not forgotten.
+
 ## 2026-12-01: The first Wave backlog comes from the threat model
 
 - Status: accepted
