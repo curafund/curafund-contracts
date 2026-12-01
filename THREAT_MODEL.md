@@ -4,7 +4,7 @@ What can go wrong in CuraFund, who would do it, what stops it today, and what is
 
 Last reviewed: 2026-12-01. Status: unaudited, testnet only. Review this file at every milestone and before any external audit; the mainnet milestone needs an external review.
 
-Each open item ends with an id (T1, T2…) that the GitHub issue fixing it refers to.
+Each open item ends with an id (T1, T2…) that the GitHub issue fixing it refers to. Decisions on the items that needed the owner are in `docs/DECISIONS.md`.
 
 ## What we protect
 
@@ -51,7 +51,7 @@ Each open item ends with an id (T1, T2…) that the GitHub issue fixing it refer
 | --- | --- | --- |
 | Pressure at the desk to approve a claim | "Approve and pay" names the amount, "Decline" is the same size, nothing approves from a notification, the review shows the balance after | no cooling-off period or second confirmation for large amounts (T6) |
 | Someone taking the phone and approving | reading the key needs the phone's fingerprint, face or PIN on every signature | the web preview keeps the key in browser storage; it must never be offered to patients (T7) |
-| A relative forcing a withdrawal of sponsor money | the withdrawal needs the patient's key | any balance can be withdrawn at once; sponsors have no say (T8, the open question on `withdraw`) |
+| A relative forcing a withdrawal of sponsor money | the withdrawal needs the patient's key | any balance can be withdrawn at once; a monthly cap is decided but not built (T8) |
 | A sponsor link sent by someone pretending to be the patient | the sponsor's wallet shows the contract call before signing | the link does not show which patient it funds in human terms, and sponsors cannot check the wallet contract id easily (T9) |
 
 ## Privacy
@@ -91,13 +91,13 @@ Each open item ends with an id (T1, T2…) that the GitHub issue fixing it refer
 | T2 | Receipt reuse | [contracts#3](https://github.com/curafund/curafund-contracts/issues/3) |
 | T3 | Removed clinic's waiting claims | [patient-app#3](https://github.com/curafund/curafund-patient-app/issues/3) |
 | T4 | Clinic key rotation | [contracts#7](https://github.com/curafund/curafund-contracts/issues/7) |
-| T5 | Clinic and patient colluding | needs a decision: sponsor-facing spending reports or limits |
+| T5 | Clinic and patient colluding | decided 2026-12-01: a spending report for sponsors, no new limits; [clinic-web#12](https://github.com/curafund/curafund-clinic-web/issues/12) |
 | T6 | Pressure at the desk | [patient-app#10](https://github.com/curafund/curafund-patient-app/issues/10) |
-| T7 | Web preview holds the key in browser storage | documented in the patient app README and `docs/SCREENS.md`; never offered to patients |
-| T8 | Withdrawing sponsor money | needs the owner's decision on `withdraw` (open question since M1) |
+| T7 | Web preview holds the key in browser storage | decided 2026-12-01: kept as a developer preview with a warning on every screen; [patient-app#13](https://github.com/curafund/curafund-patient-app/issues/13) |
+| T8 | Withdrawing sponsor money | decided 2026-12-01: an admin-set monthly cap; [contracts#14](https://github.com/curafund/curafund-contracts/issues/14), [patient-app#12](https://github.com/curafund/curafund-patient-app/issues/12) |
 | T9 | Forged sponsor links | [patient-app#8](https://github.com/curafund/curafund-patient-app/issues/8) |
 | T10 | Service codes reveal care | [contracts#11](https://github.com/curafund/curafund-contracts/issues/11) |
-| T11 | One permanent address per patient | needs a design for rotating addresses; not yet an issue |
+| T11 | One permanent address per patient | deferred 2026-12-01 to the mainnet milestone, with key recovery; no issue yet |
 | T12 | Guessable clinic name hashes | [contracts#12](https://github.com/curafund/curafund-contracts/issues/12) |
 | T13 | Single admin key | [contracts#10](https://github.com/curafund/curafund-contracts/issues/10) |
 | T14 | Nobody told about a pending upgrade | [patient-app#9](https://github.com/curafund/curafund-patient-app/issues/9) |
