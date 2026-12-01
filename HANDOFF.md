@@ -1,8 +1,8 @@
-# Handoff
+﻿# Handoff
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-01 (M4 Wave-ready)
+Last updated: 2026-12-01 (owner decisions after M4)
 
 ## Status
 
@@ -26,7 +26,7 @@ Apply to Stellar Wave with the organization: one maintainer reachable during the
 
 ## Open questions
 
-- `withdraw` lets a patient take sponsor money back out; the PRD says sponsors want money to go to care. Kept as specified; raise it in M4's threat model.
+- None blocking. The four threats that needed the owner (T5, T7, T8, T11) were decided on 2026-12-01; see `docs/DECISIONS.md`.
 - Where the patient app keeps patients' keys (needed before patient-app M3).
 
 ## Things that will bite you
