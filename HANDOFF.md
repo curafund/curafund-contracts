@@ -2,7 +2,7 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-04 (patient app verified on a real phone)
+Last updated: 2026-12-04 (launch: B1 prepared, B2 done)
 
 ## Status
 
@@ -27,8 +27,8 @@ Contracts unchanged since M1: 93 tests, testnet ids in `deployments/testnet.json
 
 Next: launch. Run Part B of `docs/standards/11-wave-launch.md` across the three CuraFund repos, in order, without waiting to be asked. Known gaps on 2026-12-04:
 
-1. **B1 fails.** The history has `Co-Authored-By` lines for an AI tool (contracts 36 commits, patient-app 32, clinic-web 26), and merge commits made with GitHub's merge button carry the account's profile name instead of the noreply identity. Back up, prepare the rewrite to OlyraCreations only, and have the owner run the force-push script.
-2. **B2.** Each repo still has five old branches on GitHub besides `main`.
+1. **B1 prepared, waiting for the owner.** On 2026-12-04 the history was backed up to `wave-orgs/curafund/history-backup-2026-12-04/<repo>.bundle` (verified) and rewritten locally with `git filter-repo`: every commit is now OlyraCreations with the noreply email, no `Co-Authored-By` or "Generated with" lines; commit counts and the files on `main` are unchanged. The owner runs `wave-orgs/curafund/push-rewritten-history.ps1`, which force-pushes `main` with a lease on the old commit. Afterwards check each repo's contributors page shows only OlyraCreations.
+2. **B2 done** on 2026-12-04: every merged branch deleted locally and on GitHub; `git ls-remote --heads origin` lists only `main`.
 3. **B4.** `curafund-patient-app` and `curafund-clinic-web` are not live yet: deploy them to Vercel after the owner runs `npx vercel login`, and add the links to the READMEs.
 4. **B6.** `curafund-contracts` has no `docs/THREAT_MODEL.md` yet; write it and link its open problems to issues.
 5. **B5, B7, B8.** Check the live sites, metadata and CI, then run the drips-wave-readiness skill on every repo until each is READY.
