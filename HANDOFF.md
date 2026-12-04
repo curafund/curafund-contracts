@@ -2,12 +2,13 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-01 (owner decisions after M4)
+Last updated: 2026-12-04 (patient app verified on a real phone)
 
 ## Status
 
 Current milestone: M4 Wave-ready done on branch `m4-wave-ready`; M0 and M1 merged into `main`, both apps' M2 and M3 merged in their repos.
 Open issues: 10 here (#3 to #12), 25 across CuraFund, every one with editable files, testable acceptance criteria and a `complexity:` label. `THREAT_MODEL.md` links its open items to them.
+On 2026-12-04 a real Android phone enrolled, was funded, approved claim 15 and withdrew on these testnet contracts.
 Contracts unchanged since M1: 93 tests, testnet ids in `deployments/testnet.json`.
 
 ## Done in the last session
