@@ -82,7 +82,7 @@ export RUSTUP_TOOLCHAIN=1.100.0-x86_64-pc-windows-gnu   # PowerShell: $env:RUSTU
 | Document | What it holds |
 | --- | --- |
 | [`SPEC.md`](SPEC.md) | Every type, function, auth rule, error and event |
-| [`THREAT_MODEL.md`](THREAT_MODEL.md) | Threats to funds, patients and privacy, what stops each one, and what is still open |
+| [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | Threats to funds, patients and privacy, what stops each one, and what is still open |
 | [`docs/PRD.md`](docs/PRD.md) | What the product must do and for whom |
 | [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md) | The full project plan: every repo, milestones, starter issues |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How this repo fits into CuraFund |
