@@ -2,7 +2,7 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-06 (launch: B1, B2 and B6 done)
+Last updated: 2026-12-07 (launch: B1, B2, B4 and B6 done)
 
 ## Status
 
@@ -29,7 +29,7 @@ Next: launch. Run Part B of `docs/standards/11-wave-launch.md` across the three 
 
 1. **B1 done** on 2026-12-06: the rewritten history (backups in `wave-orgs/curafund/history-backup-2026-12-04/`) was force-pushed by the owner; GitHub's contributors list shows only OlyraCreations on all four repos.
 2. **B2 done** on 2026-12-04: every merged branch deleted locally and on GitHub; `git ls-remote --heads origin` lists only `main`.
-3. **B4.** `curafund-patient-app` and `curafund-clinic-web` are not live yet: deploy them to Vercel after the owner runs `npx vercel login`, and add the links to the READMEs.
+3. **B4 done** on 2026-12-07: clinic web live at https://curafund-clinic-web.vercel.app and the patient web build at https://curafund-patient-app.vercel.app, both on the owner's Vercel team `olyracreations`, linked from the READMEs. Deploy from the CLI with `npx vercel deploy --prod --scope olyracreations`: Vercel could not connect to the `curafund` GitHub org, so pushes do not deploy. The patient build copies `.env.example` (public testnet values) at build time. Owner decision 2026-12-07: the patient web preview stays live without the per-screen warning until a contributor does patient-app#13.
 4. **B6 done** on 2026-12-06: the threat model (assets, actors, trust assumptions, attacks, open items T1 to T15 linked to issues) now lives at `docs/THREAT_MODEL.md`, linked from `SECURITY.md` and the README.
 5. **B5, B7, B8.** Check the live sites, metadata and CI, then run the drips-wave-readiness skill on every repo until each is READY.
 6. **B11 and B12.** Write `wave-orgs/curafund/drips-application-answers.txt`; the owner (OlyraCreations) then applies.
