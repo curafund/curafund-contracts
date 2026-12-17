@@ -25,6 +25,8 @@ Contracts unchanged since M1: 93 tests, testnet ids in `deployments/testnet.json
 
 ## Next step
 
+Repo upkeep, spread out so the history grows steadily: security checks (Dependabot, dependency review, ClamAV scan) were added on 2026-12-17. Week of 2026-12-21: add a release workflow and tag `v0.1.0` (branch `chore/release-workflow`). Week of 2026-12-28: add `roadmap.md` (branch `docs/roadmap`). Both branches are prepared locally only.
+
 Next: launch. Run Part B of `docs/standards/11-wave-launch.md` across the three CuraFund repos, in order, without waiting to be asked. Known gaps on 2026-12-04:
 
 1. **B1 done** on 2026-12-06: the rewritten history (backups in `wave-orgs/curafund/history-backup-2026-12-04/`) was force-pushed by the owner; GitHub's contributors list shows only OlyraCreations on all four repos.
